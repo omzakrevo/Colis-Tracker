@@ -418,7 +418,20 @@ class Ticket {
     this.gratuit = false,
     this.clientRef,
     this.enAttente = false,
+    this.montantRecu,
+    this.monnaieDue = 0,
+    this.monnaieRendueLe,
   });
+
+  /// Somme donnée par le client (espèces), si le guichet l'a notée.
+  final double? montantRecu;
+
+  /// Monnaie que le guichet n'a pas pu rendre : le client sera remboursé plus tard sur présentation du ticket.
+  final double monnaieDue;
+  final DateTime? monnaieRendueLe;
+
+  /// Monnaie encore à rembourser au client.
+  bool get monnaieARendre => monnaieDue > 0 && monnaieRendueLe == null;
 
   final int id, gareDepartId, gareArriveeId;
   final String numero, clientNom, clientTelephone, statut;
@@ -468,9 +481,17 @@ class Ticket {
     createdAt: DateTime.parse(j['created_at'] as String),
     clientRef: j['client_ref'] as String?,
     enAttente: j['en_attente'] as bool? ?? false,
+    montantRecu: j['montant_recu'] == null ? null : _d(j['montant_recu']),
+    monnaieDue: j['monnaie_due'] == null ? 0 : _d(j['monnaie_due']),
+    monnaieRendueLe: j['monnaie_rendue_le'] == null
+        ? null
+        : DateTime.parse(j['monnaie_rendue_le'] as String),
   );
 
   Map<String, dynamic> toJson() => {
+    'montant_recu': montantRecu,
+    'monnaie_due': monnaieDue,
+    'monnaie_rendue_le': monnaieRendueLe?.toIso8601String(),
     'id': id,
     'numero': numero,
     'client_nom': clientNom,
@@ -515,6 +536,9 @@ class Ticket {
     gratuit: gratuit,
     createdAt: createdAt,
     clientRef: clientRef,
+    montantRecu: montantRecu,
+    monnaieDue: monnaieDue,
+    monnaieRendueLe: monnaieRendueLe,
     enAttente: enAttente ?? this.enAttente,
   );
 }

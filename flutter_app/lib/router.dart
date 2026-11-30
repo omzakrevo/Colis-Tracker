@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import 'data/providers.dart';
 import 'screens/bordereau.dart';
+import 'screens/monnaies.dart';
 import 'screens/attente.dart';
 import 'screens/billet_detail.dart';
 import 'screens/billet_form.dart';
@@ -101,6 +102,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       if (p.isConvoyeur) {
         return (loc.startsWith('/billets') ||
                 loc == '/scanner' ||
+                loc == '/monnaies' ||
                 loc == '/cloture' ||
                 loc == '/imprimante')
             ? null
@@ -191,6 +193,10 @@ final routerProvider = Provider<GoRouter>((ref) {
               s,
               BilletDetailScreen(id: int.parse(s.pathParameters['id']!)),
             ),
+          ),
+          GoRoute(
+            path: '/monnaies',
+            pageBuilder: (c, s) => _page(s, const MonnaiesScreen()),
           ),
           GoRoute(
             path: '/bordereau',

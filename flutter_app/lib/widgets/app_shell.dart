@@ -51,6 +51,7 @@ const _cloture = _Item(
 );
 const _imprimante = _Item('/imprimante', 'Imprimante', Icons.print_rounded);
 const _bordereau = _Item('/bordereau', 'Bordereau', Icons.assignment_rounded);
+const _monnaies = _Item('/monnaies', 'Monnaies à rendre', Icons.savings_rounded);
 const _scanner = _Item('/scanner', 'Scanner', Icons.qr_code_scanner_rounded);
 
 /// Onglets du bas (téléphone) selon le rôle.
@@ -79,7 +80,7 @@ List<_Item> _menu(Profil me, [bool finance = false]) => me.isBarragiste
         ),
       ]
     : me.isConvoyeur
-    ? const [_billets, _verifier, _scanner, _cloture, _imprimante]
+    ? const [_billets, _verifier, _scanner, _monnaies, _cloture, _imprimante]
     : me.isSuper
     ? const [
         _Item('/entreprises', 'Entreprises', Icons.business_rounded),
@@ -91,6 +92,7 @@ List<_Item> _menu(Profil me, [bool finance = false]) => me.isBarragiste
         if (me.voitBillets && !me.vendDepuisSaGare) _billets,
         if (me.peutVerifierBillets) _verifier,
         _bordereau,
+        if (me.peutVendreBillets || me.peutVerifierBillets) _monnaies,
         _cloture,
         _imprimante,
         if (me.voitRapportsGlobaux)

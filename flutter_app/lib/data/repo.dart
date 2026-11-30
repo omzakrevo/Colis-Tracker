@@ -1383,6 +1383,45 @@ class Repo {
     _maps,
   );
 
+  // ── Monnaie due aux clients ───────────────────────────
+  /// Billets dont la monnaie n'a pas encore été rendue (gare de l'utilisateur).
+  static Future<List<Map<String, dynamic>>> monnaiesDues() =>
+      _rapport('monnaies_dues', 'monnaies_dues');
+
+  /// Rembourse la monnaie due sur un billet ; renvoie le billet (avec « deja_rendue » si c'était déjà fait).
+  static Future<Map<String, dynamic>> rembourserMonnaie(String numero) async {
+    Reseau.exiger();
+    final r = await _db.rpc(
+      'rembourser_monnaie',
+      params: {'p_numero': numero.trim().toUpperCase()},
+    );
+    final l = _maps(r as List);
+    if (l.isEmpty) throw 'Billet introuvable';
+    return l.first;
+  }
+
+  /// Note l'impression du rapport d'un départ (avec le convoyeur) et renvoie le bordereau à imprimer.
+  static Future<Map<String, dynamic>> imprimerRapportDepart(
+    int? gare,
+    DateTime jour,
+    String heure,
+    String convoyeur,
+  ) async {
+    Reseau.exiger();
+    return Map<String, dynamic>.from(
+      await _db.rpc(
+            'imprimer_rapport_depart',
+            params: {
+              'p_gare': gare,
+              'p_jour': _iso(jour),
+              'p_heure': heure,
+              'p_convoyeur': convoyeur,
+            },
+          )
+          as Map,
+    );
+  }
+
   // ── Bordereau d'un départ ─────────────────────────────
   /// Départs du jour d'une gare (heures des billets vendus et horaires des trajets).
   static Future<List<Map<String, dynamic>>> departsJour(int? gare, DateTime jour) =>

@@ -343,6 +343,8 @@ class Outbox {
       createdAt: createdAt ?? DateTime.now(),
       clientRef: ref,
       enAttente: true,
+      montantRecu: (data['montant_recu'] as num?)?.toDouble(),
+      monnaieDue: (data['monnaie_due'] as num?)?.toDouble() ?? 0,
     );
   }
 

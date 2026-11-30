@@ -254,6 +254,32 @@ pw.Widget ticketVoyage(
       ),
       m.pointilles(),
       if (t.gratuit) m.gratuit() else m.prix(t.prix),
+      if (!t.gratuit && t.montantRecu != null) ...[
+        m.ligne(
+          _svgPersonne,
+          'REÇU',
+          fcfa(t.montantRecu!).replaceAll('FCFA', 'F CFA'),
+        ),
+        if (t.montantRecu! - t.prix - t.monnaieDue > 0)
+          m.ligne(
+            _svgPersonne,
+            'RENDU',
+            fcfa(
+              t.montantRecu! - t.prix - t.monnaieDue,
+            ).replaceAll('FCFA', 'F CFA'),
+          ),
+      ],
+      if (!t.gratuit && t.monnaieDue > 0) ...[
+        m.pointilles(),
+        m.centreAjuste('MONNAIE À REMBOURSER', 15),
+        m.centreAjuste(fcfa(t.monnaieDue).replaceAll('FCFA', 'F CFA'), 20),
+        m.texte(
+          'Gardez ce ticket : la monnaie vous sera remise sur présentation.',
+          8.5,
+          gras: true,
+          align: pw.TextAlign.center,
+        ),
+      ],
       m.pointilles(),
       m.qr(t.numero),
       pw.SizedBox(height: m.v(2)),

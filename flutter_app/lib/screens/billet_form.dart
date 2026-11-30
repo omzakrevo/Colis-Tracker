@@ -30,6 +30,19 @@ class _BilletFormScreenState extends ConsumerState<BilletFormScreen> {
   final tel = TextEditingController();
   final prix = TextEditingController();
   String _modePaiement = 'especes';
+  // Monnaie : somme donnée par le client ; si le guichet n'a pas la monnaie, elle est due (remboursée plus tard).
+  final recu = TextEditingController();
+  bool _monnaieDue = false;
+
+  double? get _prixSaisi => double.tryParse(prix.text.replaceAll(',', '.'));
+  double? get _recuSaisi => double.tryParse(recu.text.replaceAll(',', '.'));
+
+  /// Monnaie à rendre au client (0 si rien n'est noté ou si le reçu ne dépasse pas le prix).
+  double get _aRendre {
+    final r = _recuSaisi, p = _prixSaisi;
+    if (r == null || p == null || r <= p) return 0;
+    return r - p;
+  }
   final heure = TextEditingController();
   final siege = TextEditingController();
   int? depart, arrivee;
@@ -204,7 +217,7 @@ class _BilletFormScreenState extends ConsumerState<BilletFormScreen> {
     heure.removeListener(_actualiserPlaces);
     tel.removeListener(_telChange);
     _attenteFid?.cancel();
-    for (final c in [nom, tel, prix, heure, siege]) {
+    for (final c in [nom, tel, prix, heure, siege, recu]) {
       c.dispose();
     }
     super.dispose();
@@ -232,6 +245,13 @@ class _BilletFormScreenState extends ConsumerState<BilletFormScreen> {
           if (_gratuit) 'gratuit': true,
           if (!_gratuit && _modePaiement != 'especes')
             'mode_paiement': _modePaiement,
+          if (!_gratuit && _modePaiement == 'especes' && _recuSaisi != null)
+            'montant_recu': _recuSaisi,
+          if (!_gratuit &&
+              _modePaiement == 'especes' &&
+              _monnaieDue &&
+              _aRendre > 0)
+            'monnaie_due': _aRendre,
         },
         vendeurNom: me?.nom,
         siegeSecours: _places?.suivante,
@@ -250,6 +270,8 @@ class _BilletFormScreenState extends ConsumerState<BilletFormScreen> {
         nom.clear();
         tel.clear();
         siege.clear();
+        recu.clear();
+        _monnaieDue = false;
         final p = prix.text, h = heure.text, etaitGratuit = _gratuit;
         _form.currentState?.reset(); // efface aussi les messages d'erreur
         prix.text = p;
@@ -586,7 +608,7 @@ class _BilletFormScreenState extends ConsumerState<BilletFormScreen> {
                         textInputAction: TextInputAction.next,
                         controller: prix,
                         readOnly: _gratuit,
-                        onChanged: (_) => _prixManuel = true,
+                        onChanged: (_) => setState(() => _prixManuel = true),
                         keyboardType: const TextInputType.numberWithOptions(
                           decimal: true,
                         ),
@@ -612,6 +634,73 @@ class _BilletFormScreenState extends ConsumerState<BilletFormScreen> {
                           valeur: _modePaiement,
                           onChanged: (v) => setState(() => _modePaiement = v),
                         ),
+                      if (!_gratuit && _modePaiement == 'especes') ...[
+                        const SizedBox(height: 12),
+                        TextFormField(
+                          controller: recu,
+                          keyboardType: TextInputType.number,
+                          inputFormatters: [
+                            FilteringTextInputFormatter.allow(
+                              RegExp(r'[0-9.,]'),
+                            ),
+                          ],
+                          onChanged: (_) => setState(() {}),
+                          decoration: const InputDecoration(
+                            labelText: 'Montant reçu du client (facultatif)',
+                            prefixIcon: Icon(Icons.payments_rounded),
+                          ),
+                          validator: (v) {
+                            if ((v ?? '').trim().isEmpty) return null;
+                            final r = _recuSaisi, p = _prixSaisi;
+                            if (r == null) return 'Montant invalide';
+                            if (p != null && r < p)
+                              return 'Inférieur au prix du billet';
+                            return null;
+                          },
+                        ),
+                        if (_aRendre > 0) ...[
+                          const SizedBox(height: 8),
+                          Container(
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFFFF7ED),
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(
+                                color: const Color(0xFFEA580C),
+                              ),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Monnaie à rendre : ${fcfa(_aRendre)}',
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w900,
+                                    fontSize: 17,
+                                    color: Color(0xFFC2410C),
+                                  ),
+                                ),
+                                CheckboxListTile(
+                                  contentPadding: EdgeInsets.zero,
+                                  dense: true,
+                                  value: _monnaieDue,
+                                  onChanged: (v) =>
+                                      setState(() => _monnaieDue = v ?? false),
+                                  title: const Text(
+                                    'Pas de monnaie maintenant : à rembourser plus tard',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  subtitle: const Text(
+                                    'La somme est imprimée sur le ticket ; le client est remboursé sur présentation (menu « Monnaies »).',
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ],
                     ],
                   ),
                 ),

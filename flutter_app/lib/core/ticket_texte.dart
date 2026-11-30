@@ -211,6 +211,23 @@ List<int> ticketVoyageTexte(
     d.trait();
   } else {
     d.prix(t.prix);
+    if (t.montantRecu != null) {
+      d.champ('MONTANT RECU', _fcfa(t.montantRecu!));
+      final rendu = t.montantRecu! - t.prix - t.monnaieDue;
+      if (rendu > 0) d.champ('MONNAIE RENDUE', _fcfa(rendu));
+      if (t.monnaieDue <= 0) d.trait();
+    }
+    if (t.monnaieDue > 0) {
+      d.trait();
+      d.centre('MONNAIE A REMBOURSER');
+      d.centre(_fcfa(t.monnaieDue), taille: PosTextSize.size2);
+      d.ligne(
+        'Gardez ce ticket : la monnaie vous sera remise sur presentation.',
+        gras: false,
+        align: PosAlign.center,
+      );
+      d.trait();
+    }
   }
   d.qr(t.numero);
   d.ligne(
@@ -344,5 +361,112 @@ List<int> clotureTexte(
   d.trait();
   d.vide(2);
   d.ligne('Signature :');
+  d.vide(2);
+});
+
+double _n(Object? v) => v is num ? v.toDouble() : double.tryParse('$v') ?? 0;
+
+/// Rapport d'un départ (à imprimer au départ du car, pour faire le compte) : passagers, argent, colis, convoyeur.
+List<int> rapportDepartTexte(
+  Generator g,
+  int cols,
+  CompanySettings co,
+  Map<String, dynamic> b, {
+  required String imprimePar,
+  required DateTime le,
+}) => _doc(g, cols, (d) {
+  final pass = [
+    for (final e in (b['passagers'] as List? ?? const []))
+      Map<String, dynamic>.from(e as Map),
+  ];
+  final colis = [
+    for (final e in (b['colis'] as List? ?? const []))
+      Map<String, dynamic>.from(e as Map),
+  ];
+  d.entete(co, 'RAPPORT DE DEPART');
+  d.champ('GARE', '${b['gare'] ?? ''}');
+  d.champ('DATE', dateFr(DateTime.parse('${b['jour']}')));
+  d.ligne('DEPART : ${b['heure']}', taille: PosTextSize.size2);
+  if ('${b['destinations'] ?? ''}'.isNotEmpty)
+    d.champ('VERS', '${b['destinations']}');
+  d.champ('CONVOYEUR', '${b['convoyeur'] ?? ''}'.isEmpty ? '-' : '${b['convoyeur']}');
+  d.trait();
+  d.centre('PASSAGERS (${pass.length})');
+  double total = 0, especes = 0, om = 0, monnaie = 0;
+  var gratuits = 0;
+  for (final p in pass) {
+    final prix = _n(p['prix']);
+    total += prix;
+    if (p['gratuit'] == true) gratuits++;
+    if (p['mode_paiement'] == 'orange_money') {
+      om += prix;
+    } else {
+      especes += prix;
+    }
+    monnaie += _n(p['monnaie_due']);
+    final place = '${p['siege'] ?? ''}'.isEmpty ? '--' : '${p['siege']}'.padLeft(2);
+    d.ligne(
+      '$place ${p['nom']}${p['gratuit'] == true ? ' (GRATUIT)' : ''}',
+      gras: false,
+    );
+    d.ligne(
+      '   ${p['destination'] ?? ''} ${_fcfa(prix)}${p['mode_paiement'] == 'orange_money' ? ' OM' : ''}'
+      '${_n(p['monnaie_due']) > 0 ? ' MONNAIE DUE ${_fcfa(_n(p['monnaie_due']))}' : ''}',
+      gras: false,
+    );
+  }
+  if (pass.isEmpty) d.centre('Aucun passager', gras: false);
+  d.trait();
+  final charges = colis.where((c) => c['charge'] == true).toList();
+  final colisMontant = charges.fold<double>(0, (s, c) => s + _n(c['prix']));
+  d.centre('COLIS CHARGES (${charges.length})');
+  for (final c in charges) {
+    d.ligne('${c['numero']} ${c['destination'] ?? ''}', gras: false);
+  }
+  final manquants = colis.length - charges.length;
+  if (manquants > 0) d.champ('COLIS NON CHARGES', '$manquants');
+  d.trait();
+  d.champ('PASSAGERS', '${pass.length}${gratuits > 0 ? ' (dont $gratuits gratuits)' : ''}');
+  d.champ('ESPECES', _fcfa(especes));
+  d.champ('ORANGE MONEY', _fcfa(om));
+  if (monnaie > 0) d.champ('MONNAIE DUE', _fcfa(monnaie));
+  d.champ('COLIS', _fcfa(colisMontant));
+  d.centre('TOTAL BILLETS');
+  d.centre(_fcfa(total), taille: PosTextSize.size2);
+  if (monnaie > 0) {
+    d.centre('ESPECES EN CAISSE (AVEC MONNAIE DUE)');
+    d.centre(_fcfa(especes + monnaie));
+  }
+  d.trait();
+  d.champ('IMPRIME PAR', imprimePar);
+  d.champ('LE', dateHeureFr(le));
+  d.vide();
+  d.ligne('Signature chef de gare :');
+  d.vide(2);
+  d.ligne('Signature convoyeur :');
+  d.vide(2);
+});
+
+/// Reçu remis au client quand on lui rembourse la monnaie due sur son billet.
+List<int> remboursementMonnaieTexte(
+  Generator g,
+  int cols,
+  CompanySettings co,
+  Map<String, dynamic> t, {
+  required String agent,
+}) => _doc(g, cols, (d) {
+  d.entete(co, 'REMBOURSEMENT DE MONNAIE');
+  d.champ('BILLET', '${t['numero']}');
+  d.champ('PASSAGER', '${t['client_nom'] ?? ''}');
+  d.champ('TRAJET', '${t['gare_depart_nom'] ?? ''} - ${t['gare_arrivee_nom'] ?? ''}');
+  d.champ('VOYAGE', dateFr(DateTime.parse('${t['date_voyage']}')));
+  d.trait();
+  d.centre('MONNAIE REMBOURSEE');
+  d.centre(_fcfa(_n(t['monnaie_due'])), taille: PosTextSize.size2);
+  d.trait();
+  d.champ('PAR', agent);
+  d.champ('LE', dateHeureFr(DateTime.tryParse('${t['monnaie_rendue_le']}') ?? DateTime.now()));
+  d.vide();
+  d.ligne('Signature du client :');
   d.vide(2);
 });

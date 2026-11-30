@@ -8,7 +8,9 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 
 import '../core/format.dart';
+import '../core/imprimante.dart';
 import '../core/theme.dart';
+import '../core/ticket_texte.dart';
 import '../data/models.dart';
 import '../data/providers.dart';
 import '../data/repo.dart';
@@ -173,7 +175,12 @@ class _BordereauState extends ConsumerState<BordereauScreen> {
               builder: (c, s) {
                 if (s.hasError) return _Erreur(errMsg(s.error!));
                 if (!s.hasData) return const SkeletonList();
-                return _Contenu(b: s.data!);
+                return _Contenu(
+                  b: s.data!,
+                  onImprime: () {
+                    if (_heure != null) _choisir(_heure!);
+                  },
+                );
               },
             ),
         ],
@@ -196,12 +203,13 @@ List<Map<String, dynamic>> _liste(Object? o) => [
   for (final e in (o as List? ?? const [])) Map<String, dynamic>.from(e as Map),
 ];
 
-class _Contenu extends StatelessWidget {
-  const _Contenu({required this.b});
+class _Contenu extends ConsumerWidget {
+  const _Contenu({required this.b, required this.onImprime});
   final Map<String, dynamic> b;
+  final VoidCallback onImprime;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final pass = _liste(b['passagers']);
     final colis = _liste(b['colis']);
     final montes = pass.where((p) => p['embarque'] == true).toList();
@@ -243,6 +251,14 @@ class _Contenu extends StatelessWidget {
           '${b['gare']} · ${b['heure']}${(b['destinations'] as String? ?? '').isEmpty ? '' : ' → ${b['destinations']}'}',
           style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
         ),
+        if ((b['convoyeur'] as String? ?? '').isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(
+              'Convoyeur : ${b['convoyeur']}',
+              style: const TextStyle(fontWeight: FontWeight.w600, color: Brand.muted),
+            ),
+          ),
         const SizedBox(height: 12),
         Wrap(
           spacing: 10,
@@ -285,6 +301,12 @@ class _Contenu extends StatelessWidget {
           spacing: 10,
           runSpacing: 10,
           children: [
+            FilledButton.icon(
+              style: FilledButton.styleFrom(backgroundColor: Brand.orange),
+              onPressed: () => _imprimerRapport(context, ref, b, onImprime),
+              icon: const Icon(Icons.print_rounded),
+              label: const Text('Imprimer le rapport du départ'),
+            ),
             FilledButton.icon(
               onPressed: () => context.push('/billets/verifier'),
               icon: const Icon(Icons.qr_code_scanner_rounded),
@@ -397,6 +419,89 @@ class _Section extends StatelessWidget {
   );
 }
 
+/// Rapport du départ : on demande le nom du convoyeur, on le note, puis on imprime le ticket de compte.
+Future<void> _imprimerRapport(
+  BuildContext context,
+  WidgetRef ref,
+  Map<String, dynamic> b,
+  VoidCallback onImprime,
+) async {
+  final noms = [for (final x in (b['convoyeurs'] as List? ?? const [])) '$x'];
+  var convoyeur = b['convoyeur'] as String? ?? '';
+  final nom = await showDialog<String>(
+    context: context,
+    builder: (c) => AlertDialog(
+      title: const Text('Rapport du départ'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('${b['gare']} · ${b['heure']}', style: const TextStyle(fontWeight: FontWeight.w700)),
+          const SizedBox(height: 12),
+          Autocomplete<String>(
+            initialValue: TextEditingValue(text: convoyeur),
+            optionsBuilder: (v) => noms.where(
+              (n) => n.toLowerCase().contains(v.text.toLowerCase()),
+            ),
+            onSelected: (v) => convoyeur = v,
+            fieldViewBuilder: (c, ctl, focus, submit) => TextField(
+              controller: ctl,
+              focusNode: focus,
+              autofocus: true,
+              textCapitalization: TextCapitalization.words,
+              onChanged: (v) => convoyeur = v,
+              decoration: const InputDecoration(
+                labelText: 'Nom du convoyeur *',
+                prefixIcon: Icon(Icons.badge_rounded),
+              ),
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(c), child: const Text('Annuler')),
+        FilledButton.icon(
+          onPressed: () {
+            if (convoyeur.trim().isEmpty) return;
+            Navigator.pop(c, convoyeur.trim());
+          },
+          icon: const Icon(Icons.print_rounded),
+          label: const Text('Imprimer'),
+        ),
+      ],
+    ),
+  );
+  if (nom == null || !context.mounted) return;
+  try {
+    final me = ref.read(profilProvider).value;
+    final b2 = await Repo.imprimerRapportDepart(
+      (b['gare_id'] as num?)?.toInt(),
+      DateTime.parse('${b['jour']}'),
+      '${b['heure']}',
+      nom,
+    );
+    final co = await ref.read(settingsProvider.future);
+    final le = DateTime.now();
+    final ok = await Imprimante.imprimerDirect(
+      RoleImprimante.client,
+      'Rapport-depart-${b2['heure']}',
+      (format) => bordereauPdf(b2),
+      texte: (g, cols) => rapportDepartTexte(g, cols, co, b2, imprimePar: me?.nom ?? '', le: le),
+      logo: co.logo,
+    );
+    if (!ok) {
+      await Printing.layoutPdf(
+        name: 'Rapport-depart-${b2['heure']}',
+        format: PdfPageFormat.a4,
+        onLayout: (format) => bordereauPdf(b2),
+      );
+    }
+    onImprime();
+  } catch (e) {
+    if (context.mounted) toast(context, errMsg(e), error: true);
+  }
+}
+
 /// PDF A4 du bordereau, à imprimer ou partager (WhatsApp, e-mail…).
 Future<void> _partager(BuildContext context, Map<String, dynamic> b) async {
   try {
@@ -424,6 +529,13 @@ Future<Uint8List> bordereauPdf(Map<String, dynamic> b) async {
         pw.Text('BORDEREAU DE DEPART', style: pw.TextStyle(fontSize: 18, fontWeight: pw.FontWeight.bold)),
         pw.SizedBox(height: 4),
         pw.Text(pdfTexte('${b['gare']} - ${b['jour']} - ${b['heure']}${(b['destinations'] as String? ?? '').isEmpty ? '' : ' - vers ${b['destinations']}'}')),
+        if ((b['convoyeur'] as String? ?? '').isNotEmpty)
+          pw.Text(pdfTexte('Convoyeur : ${b['convoyeur']}'), style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
+        pw.Text(pdfTexte(
+          'Total billets : ${fcfa(pass.fold<double>(0, (s, p) => s + ((p['prix'] as num?)?.toDouble() ?? 0)))}'
+          '   Orange Money : ${fcfa(pass.where((p) => p['mode_paiement'] == 'orange_money').fold<double>(0, (s, p) => s + ((p['prix'] as num?)?.toDouble() ?? 0)))}'
+          '${pass.any((p) => ((p['monnaie_due'] as num?) ?? 0) > 0) ? '   Monnaie due : ${fcfa(pass.fold<double>(0, (s, p) => s + ((p['monnaie_due'] as num?)?.toDouble() ?? 0)))}' : ''}',
+        )),
         pw.SizedBox(height: 8),
         pw.Text(pdfTexte(
           'Passagers : ${pass.length}${verif ? '   Montes : ${pass.where((p) => p['embarque'] == true).length}   Pas montes : ${pass.where((p) => p['embarque'] != true).length}' : ''}'
@@ -431,7 +543,7 @@ Future<Uint8List> bordereauPdf(Map<String, dynamic> b) async {
         )),
         titre('Passagers'),
         pw.TableHelper.fromTextArray(
-          headers: ['Place', 'Nom', 'Telephone', 'Destination', 'Billet', if (verif) 'Monte'],
+          headers: ['Place', 'Nom', 'Telephone', 'Destination', 'Billet', 'Prix', if (verif) 'Monte'],
           data: [
             for (final p in pass)
               [
@@ -440,6 +552,7 @@ Future<Uint8List> bordereauPdf(Map<String, dynamic> b) async {
                 p['telephone'] ?? '',
                 pdfTexte(p['destination'] as String? ?? ''),
                 p['numero'] ?? '',
+                pdfTexte(fcfa((p['prix'] as num?)?.toDouble() ?? 0)),
                 if (verif) p['embarque'] == true ? 'OUI' : 'NON',
               ],
           ],
