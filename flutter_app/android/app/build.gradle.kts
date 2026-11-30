@@ -38,6 +38,15 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        // APK léger d'un seul processeur (-P tchi-abi=armeabi-v7a ou arm64-v8a) : on ne garde que
+        // les bibliothèques natives de ce processeur (sinon des dossiers incomplets d'un autre
+        // processeur font refuser ou planter l'APK sur certains téléphones).
+        (project.findProperty("tchi-abi") as String?)?.let { abi ->
+            ndk {
+                abiFilters.clear()
+                abiFilters += abi
+            }
+        }
     }
 
     signingConfigs {

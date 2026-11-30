@@ -100,7 +100,8 @@ jobs:
           # APK légers par processeur (même numéro de version : ils se mettent à jour entre eux sans conflit).
           # 32 bits = anciens téléphones / petits terminaux ; 64 bits = téléphones récents.
           for P in arm arm64; do
-            flutter build apk --release --target-platform "android-$P" --build-name="${{ steps.ver.outputs.name }}" --build-number="${{ steps.ver.outputs.build }}"
+            ABI=$([ "$P" = arm ] && echo armeabi-v7a || echo arm64-v8a)
+            flutter build apk --release --target-platform "android-$P" --android-project-arg="tchi-abi=$ABI" --build-name="${{ steps.ver.outputs.name }}" --build-number="${{ steps.ver.outputs.build }}"
             cp build/app/outputs/flutter-apk/app-release.apk "build/app/outputs/flutter-apk/tchi-${{ steps.ver.outputs.build }}-$P.apk"
           done
           ls -la build/app/outputs/flutter-apk/tchi-*.apk | awk '{print "- " $9 " : " int($5/1048576) " Mo"}' >> "$GITHUB_STEP_SUMMARY"
