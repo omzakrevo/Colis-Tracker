@@ -50,6 +50,7 @@ const _cloture = _Item(
   Icons.receipt_long_rounded,
 );
 const _imprimante = _Item('/imprimante', 'Imprimante', Icons.print_rounded);
+const _bordereau = _Item('/bordereau', 'Bordereau', Icons.assignment_rounded);
 const _scanner = _Item('/scanner', 'Scanner', Icons.qr_code_scanner_rounded);
 
 /// Onglets du bas (téléphone) selon le rôle.
@@ -61,7 +62,7 @@ List<_Item> _onglets(Profil me, [bool finance = false]) => me.isConvoyeur
         const _Item('/rapports', 'Rapports', Icons.insights_rounded),
         const _Item('/rapports/detail', 'Détaillés', Icons.table_chart_rounded),
       ]
-    : me.isGuichet
+    : me.vendDepuisSaGare
     ? [..._principaux.take(2), _billets, ..._principaux.skip(2)]
     : _principaux;
 
@@ -87,8 +88,9 @@ List<_Item> _menu(Profil me, [bool finance = false]) => me.isBarragiste
       ]
     : [
         ..._onglets(me, finance),
-        if (me.voitBillets && !me.isGuichet) _billets,
+        if (me.voitBillets && !me.vendDepuisSaGare) _billets,
         if (me.peutVerifierBillets) _verifier,
+        _bordereau,
         _cloture,
         _imprimante,
         if (me.voitRapportsGlobaux)
@@ -229,6 +231,23 @@ class AppShell extends ConsumerWidget {
             )
           : AppBar(
               titleSpacing: 0,
+              actions: [
+                if (ref.watch(miseAJourProvider).value case final v?)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: Brand.orange,
+                        foregroundColor: Colors.white,
+                        visualDensity: VisualDensity.compact,
+                      ),
+                      onPressed: () =>
+                          proposerMiseAJour(context, v, force: true),
+                      icon: const Icon(Icons.system_update_rounded, size: 18),
+                      label: const Text('Mettre à jour'),
+                    ),
+                  ),
+              ],
               title: Row(
                 children: [
                   Logo(size: 30, data: settings?.logo),

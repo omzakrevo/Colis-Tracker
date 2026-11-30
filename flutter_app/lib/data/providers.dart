@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -500,13 +501,20 @@ final statutsProvider = FutureProvider<Map<String, int>>((ref) {
 
 // ── Mise à jour de l'application (Android) ────────────────
 
-/// Revérifie toutes les 20 minutes si une nouvelle version est en ligne (sans attendre un redémarrage).
+/// Revérifie toutes les 5 minutes, et à chaque retour dans l'application, si une nouvelle version est en ligne :
+/// un correctif publié arrive sur tous les terminaux sans qu'on ait à les manipuler.
 final verifMiseAJourProvider = Provider<void>((ref) {
   final t = Timer.periodic(
-    const Duration(minutes: 20),
+    const Duration(minutes: 5),
     (_) => ref.invalidate(miseAJourProvider),
   );
-  ref.onDispose(t.cancel);
+  final l = AppLifecycleListener(
+    onResume: () => ref.invalidate(miseAJourProvider),
+  );
+  ref.onDispose(() {
+    t.cancel();
+    l.dispose();
+  });
 });
 
 /// Version plus récente que celle installée, sinon null. Ne s'applique qu'à l'application Android.

@@ -42,4 +42,21 @@ void main() {
     expect(c.voitColis, isFalse);
     expect(roleLabel('comptable'), contains('Comptable'));
   });
+
+  test('chef de gare : vend des billets et gère les colis de sa gare', () {
+    final c = Profil(
+      id: '2',
+      nom: 'Chef',
+      username: 'chef',
+      role: 'chef_gare',
+      actif: true,
+      gareId: 3,
+    );
+    expect(c.isChefGare, isTrue);
+    expect(c.peutVendreBillets, isTrue);
+    expect(c.vendDepuisSaGare, isTrue);
+    expect(c.peutVerifierBillets, isTrue);
+    expect(c.voitColis, isTrue);
+    expect(c.voitToutLeReseau, isFalse);
+  });
 }

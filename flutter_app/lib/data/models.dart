@@ -78,7 +78,13 @@ class Profil {
   bool get scanRestreint => isBarragiste || isConvoyeur;
 
   /// Peut créer des billets de transport.
-  bool get peutVendreBillets => isAdmin || isGuichet || isConvoyeur;
+  bool get peutVendreBillets => isAdmin || isGuichet || isConvoyeur || isChefGare;
+
+  /// Chef de gare : vend les billets, envoie, réceptionne et vérifie les colis de SA gare.
+  bool get isChefGare => role == 'chef_gare';
+
+  /// Vend uniquement au départ de sa propre gare (guichet, chef de gare).
+  bool get vendDepuisSaGare => isGuichet || isChefGare;
 
   /// Peut consulter la liste des billets (vendeurs, administrateur et chef de gare).
   bool get voitBillets => peutVendreBillets || role == 'chef_gare';
@@ -733,6 +739,8 @@ class SmsConfig {
     this.rapportActif = false,
     this.rapportHeure = '22:00',
     this.rapportNumeros = '',
+    this.rapportEmails = '',
+    this.rapportWhatsapp = '',
     this.soldeTexte,
     this.soldeLe,
   });
@@ -750,7 +758,9 @@ class SmsConfig {
       terminalId,
       source,
       rapportHeure,
-      rapportNumeros;
+      rapportNumeros,
+      rapportEmails,
+      rapportWhatsapp;
 
   /// Compte SMSBUS propre à l'entreprise (sinon : celui de la plateforme).
   bool get comptePropre => source == 'propre';
@@ -780,6 +790,8 @@ class SmsConfig {
     rapportActif: j['rapport_actif'] as bool? ?? false,
     rapportHeure: j['rapport_heure'] as String? ?? '22:00',
     rapportNumeros: j['rapport_numeros'] as String? ?? '',
+    rapportEmails: j['rapport_emails'] as String? ?? '',
+    rapportWhatsapp: j['rapport_whatsapp'] as String? ?? '',
     soldeTexte: j['solde_texte'] as String?,
     soldeLe: j['solde_le'] == null
         ? null

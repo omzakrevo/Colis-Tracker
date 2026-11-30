@@ -55,7 +55,7 @@ class BilletDetailScreen extends ConsumerWidget {
             !t.annule &&
             !t.enAttente &&
             me != null &&
-            (me.isAdmin || (me.isGuichet && me.gareId == t.gareDepartId));
+            (me.isAdmin || (me.vendDepuisSaGare && me.gareId == t.gareDepartId));
         return SingleChildScrollView(
           padding: const EdgeInsets.only(bottom: 40),
           child: Column(

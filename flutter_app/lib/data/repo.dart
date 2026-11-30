@@ -920,11 +920,19 @@ class Repo {
     try {
       rows = await _db
           .from('sms_settings')
-          .select('$base, rapport_actif, rapport_heure, rapport_numeros');
+          .select(
+            '$base, rapport_actif, rapport_heure, rapport_numeros, rapport_emails, rapport_whatsapp',
+          );
     } on PostgrestException catch (e) {
       // Colonnes du rapport quotidien absentes : serveur pas encore à jour (migration 26).
       if (!(e.code == '42703' || e.message.contains('rapport_'))) rethrow;
-      rows = await _db.from('sms_settings').select(base);
+      try {
+        rows = await _db
+            .from('sms_settings')
+            .select('$base, rapport_actif, rapport_heure, rapport_numeros');
+      } on PostgrestException {
+        rows = await _db.from('sms_settings').select(base);
+      }
     }
     return rows.isEmpty ? null : SmsConfig.fromJson(rows.first);
   }
@@ -1373,6 +1381,32 @@ class Repo {
     () async => _maps(await _db.rpc(fonction, params: params) as List),
     (l) => l,
     _maps,
+  );
+
+  // ── Bordereau d'un départ ─────────────────────────────
+  /// Départs du jour d'une gare (heures des billets vendus et horaires des trajets).
+  static Future<List<Map<String, dynamic>>> departsJour(int? gare, DateTime jour) =>
+      _rapport('departs_${gare ?? 'moi'}_${_iso(jour)}', 'departs_jour', {
+        'p_gare': gare,
+        'p_jour': _iso(jour),
+      });
+
+  /// Bordereau d'un départ : passagers (montés ou non) et colis (chargés ou manquants).
+  static Future<Map<String, dynamic>> bordereau(
+    int? gare,
+    DateTime jour,
+    String heure,
+  ) => _lire<Map<String, dynamic>>(
+    'bordereau_${gare ?? 'moi'}_${_iso(jour)}_$heure',
+    () async => Map<String, dynamic>.from(
+      await _db.rpc(
+            'bordereau',
+            params: {'p_gare': gare, 'p_jour': _iso(jour), 'p_heure': heure},
+          )
+          as Map,
+    ),
+    (m) => m,
+    (o) => Map<String, dynamic>.from(o as Map),
   );
 
   static Future<List<JourStat>> colisParJour(

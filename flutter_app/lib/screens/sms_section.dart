@@ -35,6 +35,8 @@ class _SmsSectionState extends ConsumerState<SmsSection> {
   bool _rapportActif = false;
   String _rapportHeure = '22:00';
   final _rapportNums = TextEditingController();
+  final _rapportEmails = TextEditingController();
+  final _rapportWa = TextEditingController();
   bool _actif = false,
       _envoi = true,
       _arrive = true,
@@ -53,6 +55,8 @@ class _SmsSectionState extends ConsumerState<SmsSection> {
       _indicatif,
       _tests,
       _rapportNums,
+      _rapportEmails,
+      _rapportWa,
       ..._tpl.values,
     ]) {
       c.dispose();
@@ -69,6 +73,8 @@ class _SmsSectionState extends ConsumerState<SmsSection> {
     _rapportActif = c.rapportActif;
     _rapportHeure = c.rapportHeure;
     _rapportNums.text = c.rapportNumeros;
+    _rapportEmails.text = c.rapportEmails;
+    _rapportWa.text = c.rapportWhatsapp;
     _envoi = c.colisEnvoi;
     _arrive = c.colisArrive;
     _retire = c.colisRetire;
@@ -96,6 +102,8 @@ class _SmsSectionState extends ConsumerState<SmsSection> {
         'rapport_actif': _rapportActif,
         'rapport_heure': _rapportHeure,
         'rapport_numeros': _rapportNums.text.trim(),
+        'rapport_emails': _rapportEmails.text.trim(),
+        'rapport_whatsapp': _rapportWa.text.trim(),
         'username': _user.text.trim(),
         'terminal_id': _terminal.text.trim(),
         if (_pass.text.isNotEmpty) 'password': _pass.text,
@@ -451,8 +459,27 @@ class _SmsSectionState extends ConsumerState<SmsSection> {
                     controller: _rapportNums,
                     keyboardType: TextInputType.phone,
                     decoration: const InputDecoration(
-                      labelText: 'Numéro(s) qui reçoivent le rapport',
-                      helperText: 'Plusieurs numéros possibles, séparés par une virgule',
+                      labelText: 'Numéro(s) qui reçoivent le rapport par SMS',
+                      helperText: 'Plusieurs numéros possibles, séparés par une virgule. Le SMS donne chaque départ (heure, passagers, montant) et le lien du rapport PDF.',
+                      helperMaxLines: 3,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: _rapportEmails,
+                    keyboardType: TextInputType.emailAddress,
+                    decoration: const InputDecoration(
+                      labelText: 'E-mail(s) qui reçoivent le rapport PDF',
+                      helperText: 'Séparés par une virgule',
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: _rapportWa,
+                    keyboardType: TextInputType.phone,
+                    decoration: const InputDecoration(
+                      labelText: 'Numéro(s) WhatsApp qui reçoivent le rapport PDF',
+                      helperText: 'Séparés par une virgule',
                     ),
                   ),
                   const SizedBox(height: 12),

@@ -348,10 +348,10 @@ class _BilletFormScreenState extends ConsumerState<BilletFormScreen> {
     final gares = ref.watch(garesProvider).value ?? const <Gare>[];
     final me = ref.watch(profilProvider).value;
     if (!_init && me != null) {
-      depart = me.isGuichet ? me.gareId : null;
+      depart = me.vendDepuisSaGare ? me.gareId : null;
       _init = true;
     }
-    final lockDepart = me != null && me.isGuichet && me.gareId != null;
+    final lockDepart = me != null && me.vendDepuisSaGare && me.gareId != null;
 
     return SingleChildScrollView(
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,

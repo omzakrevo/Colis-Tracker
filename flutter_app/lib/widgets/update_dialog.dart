@@ -11,9 +11,13 @@ import '../data/models.dart';
 int _derniereProposee = 0;
 
 /// Propose l'installation d'une nouvelle version (une seule fois par lancement, sauf mise à jour obligatoire).
-Future<void> proposerMiseAJour(BuildContext context, AppVersion v) async {
-  // Une fois par version et par lancement, sauf mise à jour obligatoire.
-  if (_derniereProposee >= v.buildNumber && !v.obligatoire) return;
+Future<void> proposerMiseAJour(
+  BuildContext context,
+  AppVersion v, {
+  bool force = false,
+}) async {
+  // Une fois par version et par lancement, sauf mise à jour obligatoire ou bouton « Mettre à jour ».
+  if (!force && _derniereProposee >= v.buildNumber && !v.obligatoire) return;
   _derniereProposee = v.buildNumber;
   await showDialog<void>(
     context: context,

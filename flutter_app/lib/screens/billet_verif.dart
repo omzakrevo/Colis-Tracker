@@ -126,10 +126,7 @@ class _BilletVerifScreenState extends ConsumerState<BilletVerifScreen> {
       ),
     );
 
-    final panneau = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
+    final saisie = Row(
           children: [
             Expanded(
               child: TextField(
@@ -156,7 +153,12 @@ class _BilletVerifScreenState extends ConsumerState<BilletVerifScreen> {
               child: const Icon(Icons.check_rounded),
             ),
           ],
-        ),
+        );
+
+    final panneau = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        saisie,
         const SizedBox(height: 14),
         Expanded(
           child: SingleChildScrollView(
@@ -166,12 +168,49 @@ class _BilletVerifScreenState extends ConsumerState<BilletVerifScreen> {
       ],
     );
 
+    // Téléphone : la caméra rétrécit dès qu'un billet est affiché, le résultat passe juste dessous,
+    // en grand, avant la saisie manuelle ; le tout défile si l'écran est très petit.
+    final hauteur = MediaQuery.sizeOf(context).height;
+    final hCamera = _res == null
+        ? (hauteur * .30).clamp(150.0, 260.0).toDouble()
+        : (hauteur * .18).clamp(110.0, 160.0).toDouble();
+    final telephone = Column(
+      children: [
+        AnimatedContainer(
+          duration: const Duration(milliseconds: 250),
+          height: hCamera,
+          child: camera,
+        ),
+        const SizedBox(height: 10),
+        Expanded(
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (_res != null) ...[
+                  _Resultat(res: _res, numero: _numero, compact: true),
+                  const SizedBox(height: 12),
+                ],
+                saisie,
+                if (_res == null) ...[
+                  const SizedBox(height: 10),
+                  _Resultat(res: _res, numero: _numero, compact: true),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const PageHeader(
+        PageHeader(
           'Vérifier les billets',
-          subtitle: 'Scannez le QR code du billet à l\'embarquement. Fonctionne sans internet.',
+          subtitle: wide
+              ? 'Scannez le QR code du billet à l\'embarquement. Fonctionne sans internet.'
+              : null,
         ),
         Expanded(
           child: wide
@@ -182,13 +221,7 @@ class _BilletVerifScreenState extends ConsumerState<BilletVerifScreen> {
                     Expanded(child: panneau),
                   ],
                 )
-              : Column(
-                  children: [
-                    SizedBox(height: 240, child: camera),
-                    const SizedBox(height: 14),
-                    Expanded(child: panneau),
-                  ],
-                ),
+              : telephone,
         ),
       ],
     );
@@ -196,17 +229,18 @@ class _BilletVerifScreenState extends ConsumerState<BilletVerifScreen> {
 }
 
 class _Resultat extends StatelessWidget {
-  const _Resultat({required this.res, required this.numero});
+  const _Resultat({required this.res, required this.numero, this.compact = false});
   final VerifResultat? res;
   final String? numero;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
     final r = res;
     if (r == null) {
-      return const Padding(
-        padding: EdgeInsets.all(24),
-        child: Center(
+      return Padding(
+        padding: EdgeInsets.all(compact ? 8 : 24),
+        child: const Center(
           child: Text(
             'En attente d\'un billet…',
             style: TextStyle(color: Brand.muted),
@@ -217,6 +251,7 @@ class _Resultat extends StatelessWidget {
     final b = r.billet;
     if (b == null) {
       return _Carte(
+        compact: compact,
         couleur: Colors.red,
         icone: Icons.cancel_rounded,
         titre: 'BILLET INCONNU',
@@ -238,12 +273,13 @@ class _Resultat extends StatelessWidget {
             'BILLET VALIDE',
           );
     return _Carte(
+      compact: compact,
       couleur: couleur,
       icone: icone,
       titre: titre,
+      nom: b.clientNom,
       lignes: [
         b.numero,
-        b.clientNom,
         '${b.gareDepartNom ?? '—'} → ${b.gareArriveeNom ?? '—'}',
         '${dateFr(b.dateVoyage)}${(b.heureDepart ?? '').isEmpty ? '' : ' · ${b.heureDepart}'}'
             '${(b.siege ?? '').isEmpty ? '' : ' · place ${b.siege}'}',
@@ -263,14 +299,84 @@ class _Carte extends StatelessWidget {
     required this.icone,
     required this.titre,
     required this.lignes,
+    this.nom,
+    this.compact = false,
   });
   final Color couleur;
   final IconData icone;
   final String titre;
   final List<String> lignes;
+  final String? nom;
+  final bool compact;
 
   @override
-  Widget build(BuildContext context) => Container(
+  Widget build(BuildContext context) => compact ? _compacte() : _grande();
+
+  /// Téléphone : bandeau de couleur avec le verdict, puis le passager en gros caractères.
+  Widget _compacte() => Container(
+    decoration: BoxDecoration(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(18),
+      border: Border.all(color: couleur, width: 2.5),
+    ),
+    clipBehavior: Clip.antiAlias,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          color: couleur,
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          child: Row(
+            children: [
+              Icon(icone, size: 34, color: Colors.white),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  titre,
+                  style: const TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w900,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if ((nom ?? '').isNotEmpty)
+                Text(
+                  nom!,
+                  style: const TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w800,
+                    height: 1.2,
+                  ),
+                ),
+              for (final l in lignes.where((l) => l.isNotEmpty))
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(
+                    l,
+                    style: const TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w600,
+                      height: 1.25,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+
+  Widget _grande() => Container(
     padding: const EdgeInsets.all(20),
     decoration: BoxDecoration(
       color: couleur.withValues(alpha: .1),
@@ -291,13 +397,19 @@ class _Carte extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 10),
+        if ((nom ?? '').isNotEmpty)
+          Text(
+            nom!,
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+          ),
         for (final l in lignes.where((l) => l.isNotEmpty))
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 2),
             child: Text(
               l,
               textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 15),
+              style: const TextStyle(fontSize: 16),
             ),
           ),
       ],

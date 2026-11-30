@@ -34,6 +34,14 @@ on:
         default: false
   push:
     tags: ["v*"]
+    # Chaque correctif poussé sur main est construit ET publié : les terminaux le proposent
+    # automatiquement (contrôle toutes les 5 minutes et à chaque ouverture de l'application).
+    branches: [main]
+    paths: ["flutter_app/**", ".github/workflows/build-mobile.yml"]
+
+concurrency:
+  group: build-mobile-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   android:
@@ -104,14 +112,14 @@ jobs:
           path: flutter_app/build/app/outputs/flutter-apk/tchi-${{ steps.ver.outputs.build }}.apk
           if-no-files-found: error
       - name: Publier sur mon serveur (mise à jour intégrée)
-        if: ${{ inputs.publier }}
+        if: ${{ inputs.publier || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
           NAME: ${{ steps.ver.outputs.name }}
           BUILD: ${{ steps.ver.outputs.build }}
-          NOTES: ${{ inputs.notes }}
-          OBLIG: ${{ inputs.obligatoire }}
+          NOTES: ${{ inputs.notes || github.event.head_commit.message }}
+          OBLIG: ${{ inputs.obligatoire == true }}
         run: |
           set -e
           : "${SUPABASE_URL:?Secret SUPABASE_URL manquant}"

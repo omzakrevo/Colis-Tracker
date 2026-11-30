@@ -1,0 +1,478 @@
+import 'dart:typed_data';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
+import 'package:printing/printing.dart';
+
+import '../core/format.dart';
+import '../core/theme.dart';
+import '../data/models.dart';
+import '../data/providers.dart';
+import '../data/repo.dart';
+import '../widgets/common.dart';
+import 'receipt.dart' show pdfTexte;
+
+/// Bordereau d'un départ : avant que le car parte, on voit les passagers (montés / pas encore montés,
+/// d'après la vérification des billets) et les colis (chargés / manquants, d'après le scan d'embarquement).
+class BordereauScreen extends ConsumerStatefulWidget {
+  const BordereauScreen({super.key});
+
+  @override
+  ConsumerState<BordereauScreen> createState() => _BordereauState();
+}
+
+class _BordereauState extends ConsumerState<BordereauScreen> {
+  DateTime _jour = DateTime.now();
+  int? _gare; // administrateur : gare choisie ; les autres : leur gare (null)
+  String? _heure;
+  Future<List<Map<String, dynamic>>>? _departs;
+  Future<Map<String, dynamic>>? _bord;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _init());
+  }
+
+  Future<void> _init() async {
+    final me = ref.read(profilProvider).value;
+    if (me != null && me.voitToutLeReseau) {
+      final gares = await ref.read(garesProvider.future).catchError((_) => <Gare>[]);
+      if (!mounted) return;
+      _gare = gares.isEmpty ? null : gares.first.id;
+    }
+    _chargerDeparts();
+  }
+
+  void _chargerDeparts() {
+    final f = Repo.departsJour(_gare, _jour);
+    setState(() {
+      _departs = f;
+      _bord = null;
+    });
+    f.then((l) {
+      if (!mounted || l.isEmpty) return;
+      // Départ proposé : le prochain (heure ≥ maintenant), sinon le dernier de la journée.
+      final maintenant = TimeOfDay.now();
+      final m = '${maintenant.hour.toString().padLeft(2, '0')}:${maintenant.minute.toString().padLeft(2, '0')}';
+      final heures = [for (final d in l) d['heure'] as String];
+      final garde = _heure != null && heures.contains(_heure) ? _heure! : null;
+      final prochain = heures.where((h) => h.compareTo(m) >= 0 && h != 'Sans heure').firstOrNull;
+      _choisir(garde ?? prochain ?? heures.last);
+    }).catchError((_) {});
+  }
+
+  void _choisir(String h) => setState(() {
+    _heure = h;
+    _bord = Repo.bordereau(_gare, _jour, h);
+  });
+
+  Future<void> _date() async {
+    final d = await showDatePicker(
+      context: context,
+      initialDate: _jour,
+      firstDate: DateTime.now().subtract(const Duration(days: 365)),
+      lastDate: DateTime.now().add(const Duration(days: 60)),
+    );
+    if (d == null) return;
+    _jour = d;
+    _chargerDeparts();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final me = ref.watch(profilProvider).value;
+    final gares = ref.watch(garesProvider).value ?? const <Gare>[];
+    return RefreshIndicator(
+      onRefresh: () async {
+        if (_heure != null) _choisir(_heure!);
+        await _bord;
+      },
+      child: ListView(
+        padding: const EdgeInsets.only(bottom: 40),
+        children: [
+          PageHeader(
+            'Bordereau',
+            subtitle: 'Passagers et colis d\'un départ, avant que le car parte.',
+            actions: [
+              IconButton(
+                tooltip: 'Actualiser',
+                onPressed: _heure == null ? _chargerDeparts : () => _choisir(_heure!),
+                icon: const Icon(Icons.refresh_rounded),
+              ),
+            ],
+          ),
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              OutlinedButton.icon(
+                onPressed: _date,
+                icon: const Icon(Icons.event_rounded, size: 18),
+                label: Text(dateFr(_jour)),
+              ),
+              if (me != null && me.voitToutLeReseau)
+                SizedBox(
+                  width: 240,
+                  child: DropdownButtonFormField<int>(
+                    key: ValueKey('g$_gare'),
+                    initialValue: _gare,
+                    isExpanded: true,
+                    decoration: const InputDecoration(labelText: 'Gare', isDense: true),
+                    items: [
+                      for (final g in gares) DropdownMenuItem(value: g.id, child: Text(g.nom)),
+                    ],
+                    onChanged: (v) {
+                      _gare = v;
+                      _heure = null;
+                      _chargerDeparts();
+                    },
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          FutureBuilder<List<Map<String, dynamic>>>(
+            future: _departs,
+            builder: (c, s) {
+              if (s.hasError) return _Erreur(errMsg(s.error!));
+              if (!s.hasData) return const LinearProgressIndicator();
+              final l = s.data!;
+              if (l.isEmpty) {
+                return const EmptyState(
+                  icon: Icons.directions_bus_rounded,
+                  text: 'Aucun départ ce jour : pas de billet vendu ni d\'horaire de trajet.',
+                );
+              }
+              return Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final d in l)
+                    ChoiceChip(
+                      selected: d['heure'] == _heure,
+                      onSelected: (_) => _choisir(d['heure'] as String),
+                      selectedColor: Brand.orange.withValues(alpha: .18),
+                      label: Text(
+                        '${d['heure']} · ${(d['passagers'] as num).toInt()} pass.',
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                ],
+              );
+            },
+          ),
+          const SizedBox(height: 16),
+          if (_bord != null)
+            FutureBuilder<Map<String, dynamic>>(
+              future: _bord,
+              builder: (c, s) {
+                if (s.hasError) return _Erreur(errMsg(s.error!));
+                if (!s.hasData) return const SkeletonList();
+                return _Contenu(b: s.data!);
+              },
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Erreur extends StatelessWidget {
+  const _Erreur(this.message);
+  final String message;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.all(16),
+    child: Text(message, style: const TextStyle(color: Colors.red)),
+  );
+}
+
+List<Map<String, dynamic>> _liste(Object? o) => [
+  for (final e in (o as List? ?? const [])) Map<String, dynamic>.from(e as Map),
+];
+
+class _Contenu extends StatelessWidget {
+  const _Contenu({required this.b});
+  final Map<String, dynamic> b;
+
+  @override
+  Widget build(BuildContext context) {
+    final pass = _liste(b['passagers']);
+    final colis = _liste(b['colis']);
+    final montes = pass.where((p) => p['embarque'] == true).toList();
+    final absents = pass.where((p) => p['embarque'] != true).toList();
+    final charges = colis.where((c) => c['charge'] == true).toList();
+    final manquants = colis.where((c) => c['charge'] != true).toList();
+    final verifDemarree = montes.isNotEmpty;
+    final wide = MediaQuery.sizeOf(context).width >= 700;
+
+    Widget stat(String t, int n, Color c, IconData i) => Container(
+      width: wide ? 170 : (MediaQuery.sizeOf(context).width - 32 - 10) / 2,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: c.withValues(alpha: .1),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: c.withValues(alpha: .4)),
+      ),
+      child: Row(
+        children: [
+          Icon(i, color: c, size: 26),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('$n', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: c)),
+                Text(t, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          '${b['gare']} · ${b['heure']}${(b['destinations'] as String? ?? '').isEmpty ? '' : ' → ${b['destinations']}'}',
+          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+        ),
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 10,
+          runSpacing: 10,
+          children: [
+            stat('Passagers', pass.length, Brand.emerald, Icons.groups_rounded),
+            stat('Montés', montes.length, const Color(0xFF16A34A), Icons.how_to_reg_rounded),
+            stat('Pas montés', verifDemarree ? absents.length : 0, Colors.red, Icons.person_off_rounded),
+            stat('Colis chargés', charges.length, const Color(0xFF16A34A), Icons.inventory_2_rounded),
+            stat('Colis manquants', manquants.length, const Color(0xFFEA580C), Icons.report_problem_rounded),
+          ],
+        ),
+        const SizedBox(height: 14),
+        if (pass.isNotEmpty && !verifDemarree)
+          _Alerte(
+            couleur: Brand.orange,
+            icone: Icons.info_rounded,
+            texte: 'Aucun billet vérifié pour ce départ : scannez les billets à l\'embarquement pour savoir qui est monté.',
+          )
+        else if (verifDemarree && absents.isNotEmpty)
+          _Alerte(
+            couleur: Colors.red,
+            icone: Icons.warning_rounded,
+            texte: '${absents.length} passager${absents.length > 1 ? 's ne sont' : ' n\'est'} pas encore monté${absents.length > 1 ? 's' : ''}.',
+          )
+        else if (verifDemarree)
+          const _Alerte(
+            couleur: Color(0xFF16A34A),
+            icone: Icons.check_circle_rounded,
+            texte: 'Tous les passagers sont montés.',
+          ),
+        if (manquants.isNotEmpty)
+          _Alerte(
+            couleur: const Color(0xFFEA580C),
+            icone: Icons.inventory_rounded,
+            texte: '${manquants.length} colis pas encore chargé${manquants.length > 1 ? 's' : ''} (non scanné${manquants.length > 1 ? 's' : ''} à l\'embarquement).',
+          ),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 10,
+          runSpacing: 10,
+          children: [
+            FilledButton.icon(
+              onPressed: () => context.push('/billets/verifier'),
+              icon: const Icon(Icons.qr_code_scanner_rounded),
+              label: const Text('Vérifier les billets'),
+            ),
+            OutlinedButton.icon(
+              onPressed: () => context.push('/scanner'),
+              icon: const Icon(Icons.inventory_2_rounded),
+              label: const Text('Scanner les colis'),
+            ),
+            OutlinedButton.icon(
+              onPressed: () => _partager(context, b),
+              icon: const Icon(Icons.share_rounded),
+              label: const Text('PDF / partager'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        if (verifDemarree && absents.isNotEmpty)
+          _Section('Pas encore montés', Colors.red, [for (final p in absents) _ligneP(p)]),
+        _Section(
+          verifDemarree ? 'Montés' : 'Passagers',
+          verifDemarree ? const Color(0xFF16A34A) : Brand.emerald,
+          [for (final p in (verifDemarree ? montes : pass)) _ligneP(p)],
+        ),
+        if (manquants.isNotEmpty)
+          _Section('Colis manquants (non chargés)', const Color(0xFFEA580C), [for (final c in manquants) _ligneC(c)]),
+        _Section('Colis chargés', const Color(0xFF16A34A), [for (final c in charges) _ligneC(c)]),
+      ],
+    );
+  }
+
+  Widget _ligneP(Map<String, dynamic> p) => ListTile(
+    dense: true,
+    contentPadding: EdgeInsets.zero,
+    leading: CircleAvatar(
+      radius: 18,
+      backgroundColor: (p['embarque'] == true ? const Color(0xFF16A34A) : Colors.grey).withValues(alpha: .15),
+      child: Text(
+        (p['siege'] as String? ?? '').isEmpty ? '—' : p['siege'] as String,
+        style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12),
+      ),
+    ),
+    title: Text(p['nom'] as String? ?? '', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+    subtitle: Text('${p['telephone'] ?? ''} · ${p['destination'] ?? ''} · ${p['numero']}'),
+    trailing: Icon(
+      p['embarque'] == true ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
+      color: p['embarque'] == true ? const Color(0xFF16A34A) : Colors.grey,
+    ),
+  );
+
+  Widget _ligneC(Map<String, dynamic> c) => ListTile(
+    dense: true,
+    contentPadding: EdgeInsets.zero,
+    leading: Icon(
+      c['charge'] == true ? Icons.check_box_rounded : Icons.check_box_outline_blank_rounded,
+      color: c['charge'] == true ? const Color(0xFF16A34A) : const Color(0xFFEA580C),
+    ),
+    title: Text('${c['numero']} · ${c['description'] ?? ''}', style: const TextStyle(fontWeight: FontWeight.w700)),
+    subtitle: Text('→ ${c['destination'] ?? ''} · ${(c['nombre'] as num?)?.toInt() ?? 1} pièce(s) · ${c['destinataire'] ?? ''}'),
+  );
+}
+
+class _Alerte extends StatelessWidget {
+  const _Alerte({required this.couleur, required this.icone, required this.texte});
+  final Color couleur;
+  final IconData icone;
+  final String texte;
+  @override
+  Widget build(BuildContext context) => Container(
+    margin: const EdgeInsets.only(bottom: 10),
+    padding: const EdgeInsets.all(12),
+    decoration: BoxDecoration(
+      color: couleur.withValues(alpha: .1),
+      borderRadius: BorderRadius.circular(14),
+      border: Border.all(color: couleur, width: 1.5),
+    ),
+    child: Row(
+      children: [
+        Icon(icone, color: couleur),
+        const SizedBox(width: 10),
+        Expanded(child: Text(texte, style: TextStyle(fontWeight: FontWeight.w700, color: couleur, fontSize: 14.5))),
+      ],
+    ),
+  );
+}
+
+class _Section extends StatelessWidget {
+  const _Section(this.titre, this.couleur, this.lignes);
+  final String titre;
+  final Color couleur;
+  final List<Widget> lignes;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 14),
+    child: Card(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('$titre (${lignes.length})', style: TextStyle(fontWeight: FontWeight.w800, color: couleur, fontSize: 15)),
+            const SizedBox(height: 6),
+            if (lignes.isEmpty) const Padding(padding: EdgeInsets.symmetric(vertical: 8), child: Text('Aucun.', style: TextStyle(color: Brand.muted))),
+            ...lignes,
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+/// PDF A4 du bordereau, à imprimer ou partager (WhatsApp, e-mail…).
+Future<void> _partager(BuildContext context, Map<String, dynamic> b) async {
+  try {
+    final bytes = await bordereauPdf(b);
+    await Printing.sharePdf(bytes: bytes, filename: 'bordereau-${b['jour']}-${(b['heure'] as String).replaceAll(':', 'h')}.pdf');
+  } catch (e) {
+    if (context.mounted) toast(context, errMsg(e), error: true);
+  }
+}
+
+Future<Uint8List> bordereauPdf(Map<String, dynamic> b) async {
+  final pass = _liste(b['passagers']);
+  final colis = _liste(b['colis']);
+  final verif = pass.any((p) => p['embarque'] == true);
+  final doc = pw.Document();
+  pw.Widget titre(String t) => pw.Padding(
+    padding: const pw.EdgeInsets.only(top: 14, bottom: 6),
+    child: pw.Text(pdfTexte(t), style: pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold)),
+  );
+  doc.addPage(
+    pw.MultiPage(
+      pageFormat: PdfPageFormat.a4,
+      margin: const pw.EdgeInsets.all(32),
+      build: (c) => [
+        pw.Text('BORDEREAU DE DEPART', style: pw.TextStyle(fontSize: 18, fontWeight: pw.FontWeight.bold)),
+        pw.SizedBox(height: 4),
+        pw.Text(pdfTexte('${b['gare']} - ${b['jour']} - ${b['heure']}${(b['destinations'] as String? ?? '').isEmpty ? '' : ' - vers ${b['destinations']}'}')),
+        pw.SizedBox(height: 8),
+        pw.Text(pdfTexte(
+          'Passagers : ${pass.length}${verif ? '   Montes : ${pass.where((p) => p['embarque'] == true).length}   Pas montes : ${pass.where((p) => p['embarque'] != true).length}' : ''}'
+          '   Colis : ${colis.length}   Charges : ${colis.where((x) => x['charge'] == true).length}   Manquants : ${colis.where((x) => x['charge'] != true).length}',
+        )),
+        titre('Passagers'),
+        pw.TableHelper.fromTextArray(
+          headers: ['Place', 'Nom', 'Telephone', 'Destination', 'Billet', if (verif) 'Monte'],
+          data: [
+            for (final p in pass)
+              [
+                p['siege'] ?? '',
+                pdfTexte(p['nom'] as String? ?? ''),
+                p['telephone'] ?? '',
+                pdfTexte(p['destination'] as String? ?? ''),
+                p['numero'] ?? '',
+                if (verif) p['embarque'] == true ? 'OUI' : 'NON',
+              ],
+          ],
+          cellStyle: const pw.TextStyle(fontSize: 9),
+          headerStyle: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold),
+        ),
+        titre('Colis'),
+        pw.TableHelper.fromTextArray(
+          headers: ['Numero', 'Description', 'Pieces', 'Destination', 'Destinataire', 'Charge'],
+          data: [
+            for (final x in colis)
+              [
+                x['numero'] ?? '',
+                pdfTexte(x['description'] as String? ?? ''),
+                '${(x['nombre'] as num?)?.toInt() ?? 1}',
+                pdfTexte(x['destination'] as String? ?? ''),
+                pdfTexte(x['destinataire'] as String? ?? ''),
+                x['charge'] == true ? 'OUI' : 'MANQUANT',
+              ],
+          ],
+          cellStyle: const pw.TextStyle(fontSize: 9),
+          headerStyle: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold),
+        ),
+        pw.SizedBox(height: 30),
+        pw.Row(
+          mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+          children: [
+            pw.Text('Le chef de gare'),
+            pw.Text('Le chauffeur / convoyeur'),
+          ],
+        ),
+      ],
+    ),
+  );
+  return doc.save();
+}

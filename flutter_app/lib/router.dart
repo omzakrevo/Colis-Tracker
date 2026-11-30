@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'data/providers.dart';
+import 'screens/bordereau.dart';
 import 'screens/attente.dart';
 import 'screens/billet_detail.dart';
 import 'screens/billet_form.dart';
@@ -190,6 +191,10 @@ final routerProvider = Provider<GoRouter>((ref) {
               s,
               BilletDetailScreen(id: int.parse(s.pathParameters['id']!)),
             ),
+          ),
+          GoRoute(
+            path: '/bordereau',
+            pageBuilder: (c, s) => _page(s, const BordereauScreen()),
           ),
           GoRoute(
             path: '/scanner',

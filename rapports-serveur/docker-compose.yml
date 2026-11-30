@@ -1,0 +1,12 @@
+# Serveur de rapports Tchi (PDF du soir). Secrets dans .env (jamais dans le dépôt).
+services:
+  tchi-rapports:
+    build: .
+    container_name: tchi-rapports
+    restart: unless-stopped
+    env_file: .env
+    networks: [supabase_default]
+    mem_limit: 160m
+networks:
+  supabase_default:
+    external: true

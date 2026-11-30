@@ -47,3 +47,5 @@ Thumbs.db
 # Replit
 .cache/
 .local/
+rapports-serveur/.env
+rapports-serveur/node_modules
