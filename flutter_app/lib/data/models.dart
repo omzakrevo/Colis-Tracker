@@ -696,10 +696,22 @@ class AppVersion {
     required this.actif,
     required this.createdAt,
     this.notes,
+    this.apkUrlArm,
+    this.apkUrlArm64,
   });
 
   final int id, buildNumber;
   final String versionName, apkUrl;
+
+  /// APK légers par processeur (32 bits pour les anciens téléphones, 64 bits), s'ils ont été publiés.
+  final String? apkUrlArm, apkUrlArm64;
+
+  /// APK le plus léger qui convient à ce téléphone (sinon l'APK universel).
+  String lienPour(String? processeur) => switch (processeur) {
+    'arm' when (apkUrlArm ?? '').isNotEmpty => apkUrlArm!,
+    'arm64' when (apkUrlArm64 ?? '').isNotEmpty => apkUrlArm64!,
+    _ => apkUrl,
+  };
   final String? notes;
   final bool obligatoire, actif;
   final DateTime createdAt;
@@ -709,6 +721,8 @@ class AppVersion {
     versionName: j['version_name'] as String,
     buildNumber: (j['build_number'] as num).toInt(),
     apkUrl: j['apk_url'] as String,
+    apkUrlArm: j['apk_url_arm'] as String?,
+    apkUrlArm64: j['apk_url_arm64'] as String?,
     notes: j['notes'] as String?,
     obligatoire: j['obligatoire'] as bool? ?? false,
     actif: j['actif'] as bool? ?? true,

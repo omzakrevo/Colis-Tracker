@@ -5,6 +5,7 @@ import 'package:ota_update/ota_update.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../core/config.dart';
+import '../core/processeur.dart';
 import '../core/theme.dart';
 import '../data/models.dart';
 
@@ -57,7 +58,7 @@ class _UpdateDialogState extends State<_UpdateDialog> {
     });
     try {
       _sub = OtaUpdate()
-          .execute(v.apkUrl, destinationFilename: 'tchi-${v.buildNumber}.apk')
+          .execute(v.lienPour(processeurAndroid()), destinationFilename: 'tchi-${v.buildNumber}.apk')
           .listen((e) {
             if (!mounted) return;
             switch (e.status) {
@@ -102,7 +103,7 @@ class _UpdateDialogState extends State<_UpdateDialog> {
       _message =
           'Téléchargement impossible ($detail). Ouverture du lien dans le navigateur…';
     });
-    await launchUrl(Uri.parse(v.apkUrl), mode: LaunchMode.externalApplication);
+    await launchUrl(Uri.parse(v.lienPour(processeurAndroid())), mode: LaunchMode.externalApplication);
   }
 
   @override
