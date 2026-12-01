@@ -234,30 +234,21 @@ class _ColisFormScreenState extends ConsumerState<ColisFormScreen> {
 
     final expediteur = Form(
       key: _keys[0],
-      child: SectionCard(
-        title: 'Expéditeur',
-        icon: Icons.upload_rounded,
-        child: ClientFields(
+      child: ClientFields(
           nom: expNom,
           telephone: expTel,
           validator: _req,
           onTermine: suivant,
-          onPick: (c) {
-            if (arrivee == null && c.dernierArriveeId != null) {
-              setState(() => arrivee = c.dernierArriveeId);
-            }
-          },
-        ),
+        onPick: (c) {
+          if (arrivee == null && c.dernierArriveeId != null) {
+            setState(() => arrivee = c.dernierArriveeId);
+          }
+        },
       ),
     );
     final destinataire = Form(
       key: _keys[1],
-      child: SectionCard(
-        title: 'Destinataire',
-        icon: Icons.download_rounded,
-        accent: const Color(0xFF16A34A),
-        child: ClientFields(nom: destNom, telephone: destTel, validator: _req, onTermine: suivant),
-      ),
+      child: ClientFields(nom: destNom, telephone: destTel, validator: _req, onTermine: suivant),
     );
     final destination = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -272,9 +263,7 @@ class _ColisFormScreenState extends ConsumerState<ColisFormScreen> {
             items: [for (final g in gares) DropdownMenuItem(value: g.id, child: Text(g.nom))],
             onChanged: (v) => setState(() => depart = v),
           ),
-        const SizedBox(height: 14),
-        const Text('Où va le colis ?', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
-        const SizedBox(height: 10),
+        const SizedBox(height: 12),
         ChoixGare(
           gares: gares,
           selection: arrivee,
@@ -284,20 +273,16 @@ class _ColisFormScreenState extends ConsumerState<ColisFormScreen> {
             suivant();
           },
         ),
-        const SizedBox(height: 16),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
+        const Etiquette('Date d\'envoi'),
+        RangeeChoix(
           children: [
             CaseChoix(
-              titre: 'Envoi aujourd\'hui',
-              sous: dateFr(auj),
+              titre: 'Aujourd\'hui',
               choisi: memeJour(date, auj),
               onTap: () => setState(() => date = auj),
             ),
             CaseChoix(
-              titre: 'Autre date',
-              sous: memeJour(date, auj) ? null : dateFr(date),
+              titre: memeJour(date, auj) ? 'Autre…' : dateFr(date),
               choisi: !memeJour(date, auj),
               onTap: () async {
                 final d = await showDatePicker(
@@ -317,7 +302,7 @@ class _ColisFormScreenState extends ConsumerState<ColisFormScreen> {
       key: _keys[2],
       child: Column(
         children: [
-              SectionCard(
+              Bloc(
                 title: 'Contenu',
                 icon: Icons.inventory_2_rounded,
                 child: Column(
@@ -368,8 +353,7 @@ class _ColisFormScreenState extends ConsumerState<ColisFormScreen> {
                   ],
                 ),
               ),
-          const SizedBox(height: 14),
-              SectionCard(
+              Bloc(
                 title: 'Photo du colis',
                 icon: Icons.photo_camera_rounded,
                 child: Column(
@@ -439,7 +423,7 @@ class _ColisFormScreenState extends ConsumerState<ColisFormScreen> {
             ),
           ),
           const SizedBox(height: 12),
-              SectionCard(
+              Bloc(
                 title: 'Tarif',
                 icon: Icons.payments_rounded,
                 accent: const Color(0xFF16A34A),
@@ -466,16 +450,14 @@ class _ColisFormScreenState extends ConsumerState<ColisFormScreen> {
                           ? 'Le prix doit être supérieur à 0'
                           : null,
                     ),
-                    const SizedBox(height: 14),
-                    ModePaiementChoix(
+                              ModePaiementChoix(
                       valeur: modePaiement,
                       onChanged: (v) => setState(() => modePaiement = v),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(height: 14),
-              SectionCard(
+                  Bloc(
                 title: 'Valeur du colis',
                 icon: Icons.diamond_rounded,
                 accent: const Color(0xFF7C3AED),
@@ -498,8 +480,7 @@ class _ColisFormScreenState extends ConsumerState<ColisFormScreen> {
                   },
                 ),
               ),
-              const SizedBox(height: 14),
-              SectionCard(
+                  Bloc(
                 title: 'Billet de voyage (facultatif)',
                 icon: Icons.confirmation_number_rounded,
                 accent: const Color(0xFF0EA5E9),
@@ -525,8 +506,7 @@ class _ColisFormScreenState extends ConsumerState<ColisFormScreen> {
                   ),
                 ),
               ),
-              const SizedBox(height: 14),
-              SectionCard(
+                  Bloc(
                 title: 'Notes',
                 icon: Icons.sticky_note_2_rounded,
                 accent: Brand.muted,
@@ -546,6 +526,7 @@ class _ColisFormScreenState extends ConsumerState<ColisFormScreen> {
       key: _etapes,
       titre: 'Nouveau colis',
       etapes: const ['Envoie', 'Reçoit', 'Trajet', 'Colis', 'Prix'],
+      questions: const ['Qui envoie ?', 'Qui reçoit ?', 'Où va le colis ?', 'Quel colis ?', 'Prix et options'],
       pages: [expediteur, destinataire, destination, contenu, tarif],
       verifier: _verifier,
       onTerminer: _toutEnregistrer,

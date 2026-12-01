@@ -429,7 +429,6 @@ class _BilletFormScreenState extends ConsumerState<BilletFormScreen> {
     final auj = Horloge.maintenant();
     final demain = auj.add(const Duration(days: 1));
     bool memeJour(DateTime a, DateTime b) => a.year == b.year && a.month == b.month && a.day == b.day;
-    const titre = TextStyle(fontWeight: FontWeight.w800, fontSize: 16);
 
     final passager = Form(
       key: _forms[0],
@@ -486,9 +485,7 @@ class _BilletFormScreenState extends ConsumerState<BilletFormScreen> {
               _actualiserPlaces();
             }),
           ),
-        const SizedBox(height: 14),
-        const Text('Où va le passager ?', style: titre),
-        const SizedBox(height: 10),
+        const SizedBox(height: 12),
         ChoixGare(
           gares: gares,
           selection: arrivee,
@@ -516,30 +513,25 @@ class _BilletFormScreenState extends ConsumerState<BilletFormScreen> {
     );
 
     final horaires = _trajet?.horaires ?? const <String>[];
-    Widget puce(String t, bool choisi, VoidCallback onTap) => Padding(
-      padding: const EdgeInsets.only(right: 6),
-      child: ChoiceChip(
-        label: Text(t, style: const TextStyle(fontWeight: FontWeight.w700)),
-        selected: choisi,
-        showCheckmark: false,
-        selectedColor: Brand.orange,
-        labelStyle: TextStyle(color: choisi ? Colors.white : Brand.ink),
-        onSelected: (_) => onTap(),
-      ),
-    );
     final autreDate = !memeJour(date, auj) && !memeJour(date, demain);
     final voyage = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('→ ${nomCourt(nomGare(arrivee))}', style: titre, maxLines: 1, overflow: TextOverflow.ellipsis),
-        const SizedBox(height: 6),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: [
-              puce('Aujourd\'hui', memeJour(date, auj), () => _choisirDate(auj)),
-              puce('Demain', memeJour(date, demain), () => _choisirDate(demain)),
-              puce(autreDate ? dateFr(date) : 'Autre date…', autreDate, () async {
+        Text(
+          'Vers ${nomCourt(nomGare(arrivee))}',
+          style: const TextStyle(color: Brand.muted, fontWeight: FontWeight.w700),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+        const Etiquette('Jour'),
+        RangeeChoix(
+          children: [
+            CaseChoix(titre: 'Aujourd\'hui', choisi: memeJour(date, auj), onTap: () => _choisirDate(auj)),
+            CaseChoix(titre: 'Demain', choisi: memeJour(date, demain), onTap: () => _choisirDate(demain)),
+            CaseChoix(
+              titre: autreDate ? dateFr(date) : 'Autre…',
+              choisi: autreDate,
+              onTap: () async {
                 final d = await showDatePicker(
                   context: context,
                   initialDate: date,
@@ -547,13 +539,11 @@ class _BilletFormScreenState extends ConsumerState<BilletFormScreen> {
                   lastDate: auj.add(const Duration(days: 365)),
                 );
                 if (d != null) _choisirDate(d);
-              }),
-            ],
-          ),
+              },
+            ),
+          ],
         ),
-        const SizedBox(height: 10),
-        const Text('Heure du départ', style: titre),
-        const SizedBox(height: 6),
+        const Etiquette('Heure'),
         if (horaires.isNotEmpty)
           Wrap(
             spacing: 8,
@@ -668,17 +658,16 @@ class _BilletFormScreenState extends ConsumerState<BilletFormScreen> {
               return n == null || n < 0 ? 'Prix invalide' : null;
             },
           ),
-          const SizedBox(height: 12),
-          if (!_gratuit)
+          if (!_gratuit) ...[
+            const Etiquette('Mode de paiement'),
             ModePaiementChoix(
               valeur: _modePaiement,
               onChanged: (v) => setState(() => _modePaiement = v),
             ),
+          ],
           if (!_gratuit && _modePaiement == 'especes') ...[
-            const SizedBox(height: 12),
             if (billets.isNotEmpty) ...[
-              const Text('Le client donne :', style: TextStyle(fontWeight: FontWeight.w700)),
-              const SizedBox(height: 6),
+              const Etiquette('Le client donne'),
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
@@ -751,6 +740,7 @@ class _BilletFormScreenState extends ConsumerState<BilletFormScreen> {
       key: _etapes,
       titre: 'Vendre un billet',
       etapes: const ['Client', 'Trajet', 'Heure', 'Payer'],
+      questions: const ['Qui voyage ?', 'Où va-t-il ?', 'Quand part-il ?', 'Paiement'],
       pages: [passager, destination, voyage, paiement],
       verifier: _verifier,
       onTerminer: _enregistrer,

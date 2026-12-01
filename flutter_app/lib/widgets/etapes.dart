@@ -12,6 +12,7 @@ class FormEtapes extends StatefulWidget {
     super.key,
     required this.titre,
     required this.etapes,
+    required this.questions,
     required this.pages,
     required this.verifier,
     required this.onTerminer,
@@ -25,6 +26,9 @@ class FormEtapes extends StatefulWidget {
 
   /// Nom court de chaque étape (affiché en haut, touchable).
   final List<String> etapes;
+
+  /// Grande question en haut de chaque étape (« Qui voyage ? »…).
+  final List<String> questions;
   final List<Widget> pages;
 
   /// Vérifie l'étape [i] (affiche ses erreurs) ; false = on reste dessus.
@@ -103,7 +107,10 @@ class FormEtapesState extends State<FormEtapes> {
                   child: PageView(
                     controller: _pc,
                     onPageChanged: (i) => setState(() => _page = i),
-                    children: [for (final p in widget.pages) _Page(child: p)],
+                    children: [
+                      for (var i = 0; i < widget.pages.length; i++)
+                        _Page(question: widget.questions[i], child: widget.pages[i]),
+                    ],
                   ),
                 ),
                 Padding(
@@ -156,7 +163,8 @@ class FormEtapesState extends State<FormEtapes> {
 
 /// Une page : défile seulement si elle est trop haute, et garde ses champs quand on glisse ailleurs.
 class _Page extends StatefulWidget {
-  const _Page({required this.child});
+  const _Page({required this.question, required this.child});
+  final String question;
   final Widget child;
 
   @override
@@ -172,8 +180,15 @@ class _PageState extends State<_Page> with AutomaticKeepAliveClientMixin {
     super.build(context);
     return SingleChildScrollView(
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      padding: const EdgeInsets.only(bottom: 12),
-      child: widget.child,
+      padding: const EdgeInsets.only(top: 4, bottom: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(widget.question, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: Brand.ink)),
+          const SizedBox(height: 12),
+          widget.child,
+        ],
+      ),
     );
   }
 }
@@ -291,26 +306,77 @@ class ChoixGare extends StatelessWidget {
 
 /// Grosse case à toucher (gare, heure…).
 class CaseChoix extends StatelessWidget {
-  const CaseChoix({super.key, required this.titre, this.sous, required this.choisi, required this.onTap});
+  const CaseChoix({super.key, required this.titre, this.sous, this.icone, required this.choisi, required this.onTap});
   final String titre;
   final String? sous;
+  final IconData? icone;
   final bool choisi;
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => _Case(titre: titre, sous: sous, choisi: choisi, onTap: onTap);
+  Widget build(BuildContext context) => _Case(titre: titre, sous: sous, icone: icone, choisi: choisi, onTap: onTap);
+}
+
+/// Cases de même largeur sur une ligne (dates, mode de paiement…).
+class RangeeChoix extends StatelessWidget {
+  const RangeeChoix({super.key, required this.children});
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      for (var i = 0; i < children.length; i++) ...[
+        if (i > 0) const SizedBox(width: 8),
+        Expanded(child: children[i]),
+      ],
+    ],
+  );
+}
+
+/// Petit titre de partie dans une étape.
+class Etiquette extends StatelessWidget {
+  const Etiquette(this.texte, {super.key});
+  final String texte;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 14, bottom: 8),
+    child: Text(
+      texte.toUpperCase(),
+      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, letterSpacing: .6, color: Brand.muted),
+    ),
+  );
+}
+
+/// Partie d'une étape sans cadre (même signature que SectionCard) : titre discret puis contenu.
+class Bloc extends StatelessWidget {
+  const Bloc({super.key, required this.title, this.icon, this.accent, required this.child});
+  final String title;
+  final IconData? icon;
+  final Color? accent;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [Etiquette(title), child],
+  );
 }
 
 class _Case extends StatelessWidget {
-  const _Case({required this.titre, this.sous, required this.choisi, required this.onTap});
+  const _Case({required this.titre, this.sous, this.icone, required this.choisi, required this.onTap});
   final String titre;
   final String? sous;
+  final IconData? icone;
   final bool choisi;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) => Material(
     color: choisi ? Brand.orange : Colors.white,
+    elevation: choisi ? 2 : 0,
+    shadowColor: Brand.orange.withValues(alpha: .4),
     borderRadius: BorderRadius.circular(14),
     child: InkWell(
       borderRadius: BorderRadius.circular(14),
@@ -326,6 +392,10 @@ class _Case extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            if (icone != null) ...[
+              Icon(icone, size: 20, color: choisi ? Colors.white : Brand.orange),
+              const SizedBox(height: 4),
+            ],
             Text(
               titre,
               style: TextStyle(

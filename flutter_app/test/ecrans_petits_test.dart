@@ -102,11 +102,11 @@ void main() {
     await t.tap(find.text('Suivant'));
     await t.pump();
     await t.pump(const Duration(milliseconds: 600));
-    expect(find.text('Où va le passager ?'), findsOneWidget);
+    expect(find.text('Où va-t-il ?'), findsOneWidget);
     await t.tap(find.text('Bobo'));
     await t.pump();
     await t.pump(const Duration(milliseconds: 600));
-    expect(find.text('Heure du départ'), findsOneWidget);
+    expect(find.text('Quand part-il ?'), findsOneWidget);
     expect(t.takeException(), isNull);
   });
 }
