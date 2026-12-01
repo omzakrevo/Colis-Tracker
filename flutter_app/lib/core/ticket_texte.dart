@@ -403,7 +403,8 @@ List<int> rapportDepartTexte(
   d.entete(co, 'RAPPORT DE DEPART');
   d.champ('GARE', '${b['gare'] ?? ''}');
   d.champ('DATE', dateFr(DateTime.parse('${b['jour']}')));
-  d.ligne('DEPART : ${b['heure']}', taille: PosTextSize.size2);
+  d.centre('DEPART');
+  d.centre('${b['heure']}', taille: PosTextSize.size2);
   if ('${b['destinations'] ?? ''}'.isNotEmpty) d.champ('VERS', '${b['destinations']}');
   d.champ('CONVOYEUR', '${b['convoyeur'] ?? ''}'.isEmpty ? '-' : '${b['convoyeur']}');
   d.trait();

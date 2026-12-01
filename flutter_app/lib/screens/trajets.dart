@@ -108,10 +108,10 @@ class TrajetsScreen extends ConsumerWidget {
     final form = GlobalKey<FormState>();
 
     void ajouterHeure(StateSetter setS) {
-      final h = heure.text.trim().replaceAll('h', ':').replaceAll('H', ':');
-      final m = RegExp(r'^([01]?\d|2[0-3]):([0-5]\d)$').firstMatch(h);
+      // « 08:00 » ou « 08:00 Baguera » (nom de ligne quand deux cars partent à la même heure)
+      final m = RegExp(r'^([01]?\d|2[0-3])[:hH]([0-5]\d)(?:\s+(\S.{0,19}))?$').firstMatch(heure.text.trim());
       if (m == null) return;
-      final ok = '${m.group(1)!.padLeft(2, '0')}:${m.group(2)}';
+      final ok = '${m.group(1)!.padLeft(2, '0')}:${m.group(2)}${m.group(3) == null ? '' : ' ${m.group(3)!.trim()}'}';
       if (!heures.contains(ok))
         setS(
           () => heures
@@ -216,11 +216,10 @@ class TrajetsScreen extends ConsumerWidget {
                         Expanded(
                           child: TextField(
                             controller: heure,
-                            keyboardType: TextInputType.datetime,
                             onSubmitted: (_) => ajouterHeure(setS),
                             decoration: const InputDecoration(
                               labelText: 'Heure de départ',
-                              hintText: '06:30',
+                              hintText: '06:30 ou 08:00 Baguera',
                             ),
                           ),
                         ),
