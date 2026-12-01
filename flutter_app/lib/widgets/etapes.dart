@@ -1,0 +1,341 @@
+import 'package:flutter/material.dart';
+
+import '../core/theme.dart';
+import '../data/models.dart';
+
+/// Formulaire en étapes que l'on fait glisser (gauche / droite) : une étape = un écran court,
+/// sans avoir à descendre. Le bouton « Suivant » (puis « Enregistrer ») reste toujours visible en bas.
+/// Le parent garde l'état via une [GlobalKey<FormEtapesState>] pour avancer tout seul
+/// (ex. dès qu'une destination est touchée) ou revenir au début après l'enregistrement.
+class FormEtapes extends StatefulWidget {
+  const FormEtapes({
+    super.key,
+    required this.titre,
+    required this.etapes,
+    required this.pages,
+    required this.verifier,
+    required this.onTerminer,
+    required this.libelleFin,
+    this.enCours = false,
+    this.finBloque = false,
+    this.onRetour,
+  });
+
+  final String titre;
+
+  /// Nom court de chaque étape (affiché en haut, touchable).
+  final List<String> etapes;
+  final List<Widget> pages;
+
+  /// Vérifie l'étape [i] (affiche ses erreurs) ; false = on reste dessus.
+  final bool Function(int i) verifier;
+  final VoidCallback onTerminer;
+  final String libelleFin;
+  final bool enCours, finBloque;
+  final VoidCallback? onRetour;
+
+  @override
+  State<FormEtapes> createState() => FormEtapesState();
+}
+
+class FormEtapesState extends State<FormEtapes> {
+  final _pc = PageController();
+  int _page = 0;
+
+  int get page => _page;
+  bool get _derniere => _page == widget.pages.length - 1;
+
+  @override
+  void dispose() {
+    _pc.dispose();
+    super.dispose();
+  }
+
+  void allerA(int i) {
+    if (!_pc.hasClients) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    _pc.animateToPage(
+      i.clamp(0, widget.pages.length - 1),
+      duration: const Duration(milliseconds: 280),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  /// Étape suivante (après vérification) ; sur la dernière : enregistre.
+  void suivant() {
+    if (!widget.verifier(_page)) return;
+    if (_derniere) {
+      FocusManager.instance.primaryFocus?.unfocus();
+      widget.onTerminer();
+    } else {
+      allerA(_page + 1);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, box) {
+        // Clavier ouvert (peu de hauteur) : en-tête réduit pour laisser voir les champs.
+        final compact = box.maxHeight < 460;
+        return Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 680),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (!compact)
+                  Row(
+                    children: [
+                      if (widget.onRetour != null)
+                        IconButton(onPressed: widget.onRetour, icon: const Icon(Icons.arrow_back_rounded)),
+                      Expanded(
+                        child: Text(
+                          widget.titre,
+                          style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900),
+                        ),
+                      ),
+                    ],
+                  ),
+                const SizedBox(height: 6),
+                _Bandeau(etapes: widget.etapes, page: _page, onTap: allerA),
+                const SizedBox(height: 10),
+                Expanded(
+                  child: PageView(
+                    controller: _pc,
+                    onPageChanged: (i) => setState(() => _page = i),
+                    children: [for (final p in widget.pages) _Page(child: p)],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(top: 8, bottom: 12),
+                  child: Row(
+                    children: [
+                      if (_page > 0) ...[
+                        SizedBox(
+                          height: 54,
+                          child: OutlinedButton(
+                            onPressed: () => allerA(_page - 1),
+                            child: const Icon(Icons.arrow_back_rounded),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                      ],
+                      Expanded(
+                        child: SizedBox(
+                          height: 54,
+                          child: FilledButton.icon(
+                            style: _derniere
+                                ? FilledButton.styleFrom(backgroundColor: const Color(0xFF16A34A))
+                                : null,
+                            onPressed: widget.enCours || (_derniere && widget.finBloque) ? null : suivant,
+                            icon: widget.enCours
+                                ? const SizedBox(
+                                    width: 20,
+                                    height: 20,
+                                    child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white),
+                                  )
+                                : Icon(_derniere ? Icons.check_rounded : Icons.arrow_forward_rounded),
+                            label: Text(
+                              _derniere ? widget.libelleFin : 'Suivant',
+                              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Une page : défile seulement si elle est trop haute, et garde ses champs quand on glisse ailleurs.
+class _Page extends StatefulWidget {
+  const _Page({required this.child});
+  final Widget child;
+
+  @override
+  State<_Page> createState() => _PageState();
+}
+
+class _PageState extends State<_Page> with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return SingleChildScrollView(
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      padding: const EdgeInsets.only(bottom: 12),
+      child: widget.child,
+    );
+  }
+}
+
+class _Bandeau extends StatelessWidget {
+  const _Bandeau({required this.etapes, required this.page, required this.onTap});
+  final List<String> etapes;
+  final int page;
+  final ValueChanged<int> onTap;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      for (var i = 0; i < etapes.length; i++) ...[
+        Expanded(
+          child: InkWell(
+            borderRadius: BorderRadius.circular(8),
+            onTap: () => onTap(i),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  AnimatedContainer(
+                    duration: const Duration(milliseconds: 250),
+                    height: 5,
+                    decoration: BoxDecoration(
+                      color: i <= page ? Brand.orange : Brand.line,
+                      borderRadius: BorderRadius.circular(9),
+                    ),
+                  ),
+                  const SizedBox(height: 5),
+                  Text(
+                    '${i + 1}. ${etapes[i]}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: i == page ? FontWeight.w800 : FontWeight.w500,
+                      color: i <= page ? Brand.ink : Brand.muted,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        if (i < etapes.length - 1) const SizedBox(width: 6),
+      ],
+    ],
+  );
+}
+
+/// Choix rapide d'une gare : grosses cases à toucher (les destinations du trajet d'abord, avec leur prix).
+class ChoixGare extends StatelessWidget {
+  const ChoixGare({
+    super.key,
+    required this.gares,
+    required this.selection,
+    required this.onChoix,
+    this.exclure,
+    this.prixDe,
+  });
+
+  final List<Gare> gares;
+  final int? selection, exclure;
+  final ValueChanged<int> onChoix;
+
+  /// Prix affiché sous la gare (trajet connu), sinon null.
+  final String? Function(int id)? prixDe;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = gares.where((g) => g.id != exclure).toList();
+    final avecPrix = prixDe == null ? l : l.where((g) => prixDe!(g.id) != null).toList();
+    final autres = prixDe == null ? const <Gare>[] : l.where((g) => prixDe!(g.id) == null).toList();
+    Widget cases(List<Gare> x) => Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        for (final g in x)
+          _Case(
+            titre: g.nom,
+            sous: prixDe?.call(g.id),
+            choisi: g.id == selection,
+            onTap: () => onChoix(g.id),
+          ),
+      ],
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        cases(avecPrix.isEmpty ? autres : avecPrix),
+        if (avecPrix.isNotEmpty && autres.isNotEmpty)
+          Theme(
+            data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+            child: ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              initiallyExpanded: selection != null && autres.any((g) => g.id == selection),
+              title: Text('Autres gares (${autres.length})', style: const TextStyle(fontWeight: FontWeight.w700)),
+              children: [cases(autres)],
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// Grosse case à toucher (gare, heure…).
+class CaseChoix extends StatelessWidget {
+  const CaseChoix({super.key, required this.titre, this.sous, required this.choisi, required this.onTap});
+  final String titre;
+  final String? sous;
+  final bool choisi;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => _Case(titre: titre, sous: sous, choisi: choisi, onTap: onTap);
+}
+
+class _Case extends StatelessWidget {
+  const _Case({required this.titre, this.sous, required this.choisi, required this.onTap});
+  final String titre;
+  final String? sous;
+  final bool choisi;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: choisi ? Brand.orange : Colors.white,
+    borderRadius: BorderRadius.circular(14),
+    child: InkWell(
+      borderRadius: BorderRadius.circular(14),
+      onTap: onTap,
+      child: Container(
+        constraints: const BoxConstraints(minWidth: 96, minHeight: 56),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: choisi ? Brand.orange : Brand.line, width: 1.5),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              titre,
+              style: TextStyle(
+                fontWeight: FontWeight.w800,
+                fontSize: 15,
+                color: choisi ? Colors.white : Brand.ink,
+              ),
+            ),
+            if (sous != null)
+              Text(
+                sous!,
+                style: TextStyle(fontSize: 12.5, color: choisi ? Colors.white70 : Brand.muted),
+              ),
+          ],
+        ),
+      ),
+    ),
+  );
+}

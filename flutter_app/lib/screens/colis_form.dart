@@ -18,6 +18,7 @@ import '../data/providers.dart';
 import '../data/repo.dart';
 import '../widgets/client_fields.dart';
 import '../widgets/common.dart';
+import '../widgets/etapes.dart';
 import '../widgets/paiement.dart';
 import 'receipt.dart';
 
@@ -29,12 +30,8 @@ class ColisFormScreen extends ConsumerStatefulWidget {
 }
 
 class _ColisFormScreenState extends ConsumerState<ColisFormScreen> {
-  final _keys = [
-    GlobalKey<FormState>(),
-    GlobalKey<FormState>(),
-    GlobalKey<FormState>(),
-  ];
-  int _step = 0;
+  final _keys = List.generate(4, (_) => GlobalKey<FormState>());
+  final _etapes = GlobalKey<FormEtapesState>();
   bool _saving = false;
 
   final expNom = TextEditingController(), expTel = TextEditingController();
@@ -85,15 +82,6 @@ class _ColisFormScreenState extends ConsumerState<ColisFormScreen> {
     } catch (e) {
       if (mounted)
         toast(context, 'Impossible d\'accéder à la photo', error: true);
-    }
-  }
-
-  void _next() {
-    if (!_keys[_step].currentState!.validate()) return;
-    if (_step < 2) {
-      setState(() => _step++);
-    } else {
-      _submit();
     }
   }
 
@@ -231,228 +219,103 @@ class _ColisFormScreenState extends ConsumerState<ColisFormScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final gares = ref.watch(garesProvider);
+    final gares = ref.watch(garesProvider).value ?? const <Gare>[];
     final me = ref.watch(profilProvider).value;
     if (!_init && me != null) {
       depart = me.gareId;
       _init = true;
     }
     final lockDepart = me != null && !me.isAdmin && me.gareId != null;
-    // Place réellement disponible (le Scaffold retire la hauteur du clavier) : si elle est faible, on masque
-    // l'en-tête et les étapes pour laisser les champs visibles sans défilement.
-    return LayoutBuilder(
-      builder: (context, box) {
-        final clavier = box.maxHeight < 430;
-        return Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 680),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (!clavier) ...[
-                  Row(
-                    children: [
-                      IconButton(
-                        onPressed: () => context.pop(),
-                        icon: const Icon(Icons.arrow_back_rounded),
-                      ),
-                      const Expanded(
-                        child: PageHeader(
-                          'Nouveau colis',
-                          subtitle: 'Enregistrement d\'une expédition',
-                        ),
-                      ),
-                    ],
-                  ),
-                  _Steps(_step),
-                  const SizedBox(height: 18),
-                ],
-                Expanded(
-                  child: gares.when(
-                    loading: () => const SkeletonList(count: 3, height: 120),
-                    error: (e, _) => Center(child: Text(errMsg(e))),
-                    data: (gl) => SingleChildScrollView(
-                      keyboardDismissBehavior:
-                          ScrollViewKeyboardDismissBehavior.onDrag,
-                      padding: const EdgeInsets.only(bottom: 24),
-                      child: AnimatedSwitcher(
-                        duration: 350.ms,
-                        switchInCurve: Curves.easeOutCubic,
-                        transitionBuilder: (child, anim) => FadeTransition(
-                          opacity: anim,
-                          child: SlideTransition(
-                            position: Tween(
-                              begin: const Offset(.06, 0),
-                              end: Offset.zero,
-                            ).animate(anim),
-                            child: child,
-                          ),
-                        ),
-                        child: KeyedSubtree(
-                          key: ValueKey(_step),
-                          child: _stepBody(gl, lockDepart),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 16),
-                  child: Row(
-                    children: [
-                      if (_step > 0) ...[
-                        Expanded(
-                          child: OutlinedButton(
-                            onPressed: () => setState(() => _step--),
-                            child: const Text('Retour'),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                      ],
-                      Expanded(
-                        flex: 2,
-                        child: FilledButton(
-                          onPressed: _saving ? null : _next,
-                          child: _saving
-                              ? const SizedBox(
-                                  width: 22,
-                                  height: 22,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2.5,
-                                    color: Colors.white,
-                                  ),
-                                )
-                              : Text(
-                                  _step < 2
-                                      ? 'Continuer'
-                                      : 'Enregistrer le colis',
-                                ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
+    String nomGare(int? id) => gares.where((g) => g.id == id).firstOrNull?.nom ?? '';
+    final auj = DateTime.now();
+    bool memeJour(DateTime a, DateTime b) => a.year == b.year && a.month == b.month && a.day == b.day;
+    void suivant() => _etapes.currentState?.suivant();
+
+    final expediteur = Form(
+      key: _keys[0],
+      child: SectionCard(
+        title: 'Expéditeur',
+        icon: Icons.upload_rounded,
+        child: ClientFields(
+          nom: expNom,
+          telephone: expTel,
+          validator: _req,
+          onTermine: suivant,
+          onPick: (c) {
+            if (arrivee == null && c.dernierArriveeId != null) {
+              setState(() => arrivee = c.dernierArriveeId);
+            }
+          },
+        ),
+      ),
     );
-  }
-
-  String? _req(String? v) => (v ?? '').trim().isEmpty ? 'Champ requis' : null;
-
-  Widget _stepBody(List<Gare> gares, bool lockDepart) {
-    switch (_step) {
-      case 0:
-        return Form(
-          key: _keys[0],
-          child: Column(
-            children: [
-              SectionCard(
-                title: 'Expéditeur',
-                icon: Icons.upload_rounded,
-                child: Column(
-                  children: [
-                    ClientFields(
-                      nom: expNom,
-                      telephone: expTel,
-                      validator: _req,
-                      onPick: (c) {
-                        if (arrivee == null && c.dernierArriveeId != null) {
-                          setState(() => arrivee = c.dernierArriveeId);
-                        }
-                      },
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 14),
-              SectionCard(
-                title: 'Destinataire',
-                icon: Icons.download_rounded,
-                accent: const Color(0xFF16A34A),
-                child: Column(
-                  children: [
-                    ClientFields(
-                      nom: destNom,
-                      telephone: destTel,
-                      validator: _req,
-                    ),
-                  ],
-                ),
-              ),
-            ],
+    final destinataire = Form(
+      key: _keys[1],
+      child: SectionCard(
+        title: 'Destinataire',
+        icon: Icons.download_rounded,
+        accent: const Color(0xFF16A34A),
+        child: ClientFields(nom: destNom, telephone: destTel, validator: _req, onTermine: suivant),
+      ),
+    );
+    final destination = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (lockDepart)
+          Text('Départ : ${nomGare(depart)}', style: const TextStyle(color: Brand.muted, fontWeight: FontWeight.w700))
+        else
+          DropdownButtonFormField<int>(
+            key: ValueKey('d$depart'),
+            initialValue: depart,
+            decoration: const InputDecoration(labelText: 'Gare de départ *'),
+            items: [for (final g in gares) DropdownMenuItem(value: g.id, child: Text(g.nom))],
+            onChanged: (v) => setState(() => depart = v),
           ),
-        );
-      case 1:
-        return Form(
-          key: _keys[1],
-          child: Column(
-            children: [
-              SectionCard(
-                title: 'Trajet',
-                icon: Icons.route_rounded,
-                accent: const Color(0xFF2563EB),
-                child: Column(
-                  children: [
-                    DropdownButtonFormField<int>(
-                      initialValue: depart,
-                      decoration: const InputDecoration(
-                        labelText: 'Gare de départ *',
-                      ),
-                      items: [
-                        for (final g in gares)
-                          DropdownMenuItem(value: g.id, child: Text(g.nom)),
-                      ],
-                      onChanged: lockDepart
-                          ? null
-                          : (v) => setState(() => depart = v),
-                      validator: (v) =>
-                          v == null ? 'Choisissez une gare' : null,
-                    ),
-                    const SizedBox(height: 12),
-                    DropdownButtonFormField<int>(
-                      key: ValueKey(arrivee),
-                      initialValue: arrivee,
-                      decoration: const InputDecoration(
-                        labelText: 'Gare d\'arrivée *',
-                      ),
-                      items: [
-                        for (final g in gares)
-                          DropdownMenuItem(value: g.id, child: Text(g.nom)),
-                      ],
-                      onChanged: (v) => setState(() => arrivee = v),
-                      validator: (v) => v == null
-                          ? 'Choisissez une gare'
-                          : (v == depart ? 'Doit différer du départ' : null),
-                    ),
-                    const SizedBox(height: 12),
-                    InkWell(
-                      borderRadius: BorderRadius.circular(14),
-                      onTap: () async {
-                        final d = await showDatePicker(
-                          context: context,
-                          initialDate: date,
-                          firstDate: DateTime(2020),
-                          lastDate: DateTime.now().add(
-                            const Duration(days: 365),
-                          ),
-                        );
-                        if (d != null) setState(() => date = d);
-                      },
-                      child: InputDecorator(
-                        decoration: const InputDecoration(
-                          labelText: 'Date d\'envoi',
-                          suffixIcon: Icon(Icons.event_rounded),
-                        ),
-                        child: Text(dateFr(date)),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 14),
+        const SizedBox(height: 14),
+        const Text('Où va le colis ?', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+        const SizedBox(height: 10),
+        ChoixGare(
+          gares: gares,
+          selection: arrivee,
+          exclure: depart,
+          onChoix: (id) {
+            setState(() => arrivee = id);
+            suivant();
+          },
+        ),
+        const SizedBox(height: 16),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            CaseChoix(
+              titre: 'Envoi aujourd\'hui',
+              sous: dateFr(auj),
+              choisi: memeJour(date, auj),
+              onTap: () => setState(() => date = auj),
+            ),
+            CaseChoix(
+              titre: 'Autre date',
+              sous: memeJour(date, auj) ? null : dateFr(date),
+              choisi: !memeJour(date, auj),
+              onTap: () async {
+                final d = await showDatePicker(
+                  context: context,
+                  initialDate: date,
+                  firstDate: DateTime(2020),
+                  lastDate: auj.add(const Duration(days: 365)),
+                );
+                if (d != null) setState(() => date = d);
+              },
+            ),
+          ],
+        ),
+      ],
+    );
+    final contenu = Form(
+      key: _keys[2],
+      child: Column(
+        children: [
               SectionCard(
                 title: 'Contenu',
                 icon: Icons.inventory_2_rounded,
@@ -504,14 +367,84 @@ class _ColisFormScreenState extends ConsumerState<ColisFormScreen> {
                   ],
                 ),
               ),
-            ],
+          const SizedBox(height: 14),
+              SectionCard(
+                title: 'Photo du colis',
+                icon: Icons.photo_camera_rounded,
+                child: Column(
+                  children: [
+                    if (photo != null)
+                      Stack(
+                        alignment: Alignment.topRight,
+                        children: [
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(14),
+                            child: Image.memory(
+                              base64Decode(photo!.split(',').last),
+                              height: 190,
+                              width: double.infinity,
+                              fit: BoxFit.cover,
+                            ),
+                          ).animate().fadeIn().scale(
+                            begin: const Offset(.95, .95),
+                          ),
+                          IconButton.filled(
+                            style: IconButton.styleFrom(
+                              backgroundColor: Colors.black54,
+                            ),
+                            onPressed: () => setState(() => photo = null),
+                            icon: const Icon(Icons.close_rounded),
+                          ),
+                        ],
+                      )
+                    else
+                      Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              onPressed: () => _photo(ImageSource.camera),
+                              icon: const Icon(Icons.photo_camera_rounded),
+                              label: const Text('Prendre'),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              onPressed: () => _photo(ImageSource.gallery),
+                              icon: const Icon(Icons.image_rounded),
+                              label: const Text('Galerie'),
+                            ),
+                          ),
+                        ],
+                      ),
+                  ],
+                ),
+              ),
+        ],
+      ),
+    );
+    final tarif = Form(
+      key: _keys[3],
+      child: Column(
+        children: [
+          Card(
+            color: Brand.orangeSoft,
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '${expNom.text.trim()} → ${destNom.text.trim()}\n'
+                      '${nomGare(depart)} → ${nomGare(arrivee)} · ${nb.text} colis',
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
-        );
-      default:
-        return Form(
-          key: _keys[2],
-          child: Column(
-            children: [
+          const SizedBox(height: 12),
               SectionCard(
                 title: 'Tarif',
                 icon: Icons.payments_rounded,
@@ -600,59 +533,6 @@ class _ColisFormScreenState extends ConsumerState<ColisFormScreen> {
               ),
               const SizedBox(height: 14),
               SectionCard(
-                title: 'Photo du colis',
-                icon: Icons.photo_camera_rounded,
-                child: Column(
-                  children: [
-                    if (photo != null)
-                      Stack(
-                        alignment: Alignment.topRight,
-                        children: [
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(14),
-                            child: Image.memory(
-                              base64Decode(photo!.split(',').last),
-                              height: 190,
-                              width: double.infinity,
-                              fit: BoxFit.cover,
-                            ),
-                          ).animate().fadeIn().scale(
-                            begin: const Offset(.95, .95),
-                          ),
-                          IconButton.filled(
-                            style: IconButton.styleFrom(
-                              backgroundColor: Colors.black54,
-                            ),
-                            onPressed: () => setState(() => photo = null),
-                            icon: const Icon(Icons.close_rounded),
-                          ),
-                        ],
-                      )
-                    else
-                      Row(
-                        children: [
-                          Expanded(
-                            child: OutlinedButton.icon(
-                              onPressed: () => _photo(ImageSource.camera),
-                              icon: const Icon(Icons.photo_camera_rounded),
-                              label: const Text('Prendre'),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: OutlinedButton.icon(
-                              onPressed: () => _photo(ImageSource.gallery),
-                              icon: const Icon(Icons.image_rounded),
-                              label: const Text('Galerie'),
-                            ),
-                          ),
-                        ],
-                      ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 14),
-              SectionCard(
                 title: 'Notes',
                 icon: Icons.sticky_note_2_rounded,
                 accent: Brand.muted,
@@ -664,54 +544,62 @@ class _ColisFormScreenState extends ConsumerState<ColisFormScreen> {
                   ),
                 ),
               ),
-            ],
-          ),
-        );
-    }
+        ],
+      ),
+    );
+
+    return FormEtapes(
+      key: _etapes,
+      titre: 'Nouveau colis',
+      etapes: const ['Expéditeur', 'Destinataire', 'Destination', 'Contenu', 'Prix'],
+      pages: [expediteur, destinataire, destination, contenu, tarif],
+      verifier: _verifier,
+      onTerminer: _toutEnregistrer,
+      libelleFin: 'Enregistrer le colis',
+      enCours: _saving,
+      onRetour: () => context.pop(),
+    );
   }
-}
 
-class _Steps extends StatelessWidget {
-  const _Steps(this.step);
-  final int step;
-  static const labels = ['Contacts', 'Trajet', 'Tarif'];
+  /// Étapes : 0 expéditeur, 1 destinataire, 2 destination, 3 contenu, 4 prix.
+  bool _verifier(int i) {
+    if (i == 2) {
+      String? err;
+      if (depart == null) {
+        err = 'Choisissez la gare de départ';
+      } else if (arrivee == null) {
+        err = 'Touchez la destination du colis';
+      } else if (arrivee == depart) {
+        err = 'La destination doit différer du départ';
+      }
+      if (err != null) toast(context, err, error: true);
+      return err == null;
+    }
+    final k = _keys[i < 2 ? i : i - 1];
+    return k.currentState?.validate() ?? true;
+  }
 
-  @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      for (var i = 0; i < 3; i++) ...[
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              TweenAnimationBuilder<double>(
-                tween: Tween(begin: 0, end: i <= step ? 1 : 0),
-                duration: 450.ms,
-                curve: Curves.easeOut,
-                builder: (_, v, _) => ClipRRect(
-                  borderRadius: BorderRadius.circular(9),
-                  child: LinearProgressIndicator(
-                    value: v,
-                    minHeight: 5,
-                    backgroundColor: Brand.line,
-                    color: Brand.orange,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                '${i + 1}. ${labels[i]}',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: i == step ? FontWeight.w800 : FontWeight.w500,
-                  color: i <= step ? Brand.ink : Brand.muted,
-                ),
-              ),
-            ],
-          ),
-        ),
-        if (i < 2) const SizedBox(width: 8),
-      ],
-    ],
-  );
+  void _toutEnregistrer() {
+    final manquant = expNom.text.trim().isEmpty || expTel.text.trim().isEmpty
+        ? 0
+        : destNom.text.trim().isEmpty || destTel.text.trim().isEmpty
+        ? 1
+        : description.text.trim().isEmpty || (int.tryParse(nb.text) ?? 0) < 1
+        ? 3
+        : null;
+    if (manquant != null) {
+      toast(context, 'Il manque des informations à cette étape.', error: true);
+      _etapes.currentState?.allerA(manquant);
+      return;
+    }
+    for (var i = 0; i < 5; i++) {
+      if (!_verifier(i)) {
+        _etapes.currentState?.allerA(i);
+        return;
+      }
+    }
+    _submit();
+  }
+
+  String? _req(String? v) => (v ?? '').trim().isEmpty ? 'Champ requis' : null;
 }

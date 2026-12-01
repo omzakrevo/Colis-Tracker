@@ -13,6 +13,7 @@ import '../data/providers.dart';
 import '../data/repo.dart';
 import '../widgets/client_fields.dart';
 import '../widgets/common.dart';
+import '../widgets/etapes.dart';
 import '../widgets/paiement.dart';
 import 'billet_pdf.dart';
 
@@ -25,7 +26,8 @@ class BilletFormScreen extends ConsumerStatefulWidget {
 }
 
 class _BilletFormScreenState extends ConsumerState<BilletFormScreen> {
-  final _form = GlobalKey<FormState>();
+  final _forms = List.generate(4, (_) => GlobalKey<FormState>());
+  final _etapes = GlobalKey<FormEtapesState>();
   final nom = TextEditingController();
   final tel = TextEditingController();
   final prix = TextEditingController();
@@ -227,7 +229,7 @@ class _BilletFormScreenState extends ConsumerState<BilletFormScreen> {
       (v == null || v.trim().isEmpty) ? 'Champ obligatoire' : null;
 
   Future<void> _enregistrer() async {
-    if (!_form.currentState!.validate()) return;
+    if (!_toutVerifier()) return;
     final me = ref.read(profilProvider).value;
     setState(() => _saving = true);
     try {
@@ -273,7 +275,8 @@ class _BilletFormScreenState extends ConsumerState<BilletFormScreen> {
         recu.clear();
         _monnaieDue = false;
         final p = prix.text, h = heure.text, etaitGratuit = _gratuit;
-        _form.currentState?.reset(); // efface aussi les messages d'erreur
+        _forms[0].currentState?.reset(); // efface aussi les messages d'erreur
+        _forms[3].currentState?.reset();
         prix.text = p;
         heure.text = h;
         _prixManuel = false;
@@ -284,6 +287,8 @@ class _BilletFormScreenState extends ConsumerState<BilletFormScreen> {
         if (etaitGratuit && _trajet == null) prix.clear();
         setState(() {});
         _actualiserPlaces();
+        // Retour à l'étape « Passager » : destination, heure et prix restent prêts pour le suivant.
+        _etapes.currentState?.allerA(0);
       }
     } catch (e) {
       if (mounted) toast(context, errMsg(e), error: true);
@@ -364,9 +369,54 @@ class _BilletFormScreenState extends ConsumerState<BilletFormScreen> {
     }
   }
 
+  /// Vérifie une étape ; affiche ce qui manque.
+  bool _verifier(int i) {
+    switch (i) {
+      case 0:
+        return (_forms[0].currentState?.validate() ?? true) &&
+            nom.text.trim().isNotEmpty &&
+            tel.text.trim().isNotEmpty;
+      case 1:
+        String? err;
+        if (depart == null) {
+          err = 'Choisissez la gare de départ';
+        } else if (arrivee == null) {
+          err = 'Touchez la destination du passager';
+        } else if (arrivee == depart) {
+          err = 'La destination doit différer du départ';
+        }
+        if (err != null) toast(context, err, error: true);
+        return err == null;
+      case 2:
+        if (_places?.plein ?? false) {
+          toast(context, 'Trajet plein : choisissez une autre heure ou une autre date.', error: true);
+          return false;
+        }
+        return true;
+      default:
+        return (_forms[3].currentState?.validate() ?? true) && _prixSaisi != null;
+    }
+  }
+
+  /// Avant d'enregistrer : la première étape incomplète est rouverte.
+  bool _toutVerifier() {
+    for (var i = 0; i < 4; i++) {
+      if (!_verifier(i)) {
+        _etapes.currentState?.allerA(i);
+        return false;
+      }
+    }
+    return true;
+  }
+
+  void _choisirDate(DateTime d) {
+    setState(() => date = d);
+    _actualiserPlaces();
+  }
+
   @override
   Widget build(BuildContext context) {
-    ref.watch(trajetsProvider);
+    final trajets = ref.watch(trajetsProvider).value ?? const <Trajet>[];
     final gares = ref.watch(garesProvider).value ?? const <Gare>[];
     final me = ref.watch(profilProvider).value;
     if (!_init && me != null) {
@@ -374,362 +424,340 @@ class _BilletFormScreenState extends ConsumerState<BilletFormScreen> {
       _init = true;
     }
     final lockDepart = me != null && me.vendDepuisSaGare && me.gareId != null;
+    String nomGare(int? id) => gares.where((g) => g.id == id).firstOrNull?.nom ?? '';
+    final auj = DateTime.now();
+    final demain = auj.add(const Duration(days: 1));
+    bool memeJour(DateTime a, DateTime b) => a.year == b.year && a.month == b.month && a.day == b.day;
+    const titre = TextStyle(fontWeight: FontWeight.w800, fontSize: 16);
 
-    return SingleChildScrollView(
-      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      padding: const EdgeInsets.only(bottom: 40),
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 640),
-          child: Form(
-            key: _form,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const PageHeader('Vendre un billet'),
-                SectionCard(
-                  title: 'Passager',
-                  icon: Icons.person_rounded,
-                  child: ClientFields(
-                    nom: nom,
-                    telephone: tel,
-                    validator: _req,
-                    onPick: (c) => setState(() {
-                      if (!lockDepart && depart == null)
-                        depart = c.dernierDepartId;
-                      arrivee ??= c.dernierArriveeId;
-                      _appliquerTrajet();
-                      _actualiserPlaces();
-                    }),
-                  ),
-                ),
-                if (_fid != null && _fid!.actif) ...[
-                  const SizedBox(height: 14),
-                  _CarteFidelite(
-                    statut: _fid!,
-                    gratuit: _gratuit,
-                    onChanged: (v) => setState(() {
-                      _gratuit = v;
-                      if (v) {
-                        prix.text = '0';
-                      } else {
-                        _prixManuel = false;
-                        _appliquerTrajet();
-                      }
-                    }),
-                  ),
-                ],
-                const SizedBox(height: 14),
-                SectionCard(
-                  title: 'Voyage',
-                  icon: Icons.directions_bus_rounded,
-                  child: Column(
-                    children: [
-                      DropdownButtonFormField<int>(
-                        key: ValueKey('d$depart'),
-                        initialValue: depart,
-                        decoration: const InputDecoration(
-                          labelText: 'Gare de départ *',
-                        ),
-                        items: [
-                          for (final g in gares)
-                            if (!lockDepart || g.id == me.gareId)
-                              DropdownMenuItem(value: g.id, child: Text(g.nom)),
-                        ],
-                        onChanged: lockDepart
-                            ? null
-                            : (v) => setState(() {
-                                depart = v;
-                                _appliquerTrajet();
-                                _actualiserPlaces();
-                              }),
-                        validator: (v) =>
-                            v == null ? 'Choisissez une gare' : null,
-                      ),
-                      const SizedBox(height: 12),
-                      DropdownButtonFormField<int>(
-                        key: ValueKey('a$arrivee'),
-                        initialValue: arrivee,
-                        decoration: const InputDecoration(
-                          labelText: 'Gare d\'arrivée *',
-                        ),
-                        items: [
-                          for (final g in gares)
-                            DropdownMenuItem(value: g.id, child: Text(g.nom)),
-                        ],
-                        onChanged: (v) => setState(() {
-                          arrivee = v;
-                          _appliquerTrajet();
-                          _actualiserPlaces();
-                        }),
-                        validator: (v) => v == null
-                            ? 'Choisissez une gare'
-                            : (v == depart ? 'Doit différer du départ' : null),
-                      ),
-                      const SizedBox(height: 12),
-                      InkWell(
-                        borderRadius: BorderRadius.circular(14),
-                        onTap: () async {
-                          final d = await showDatePicker(
-                            context: context,
-                            initialDate: date,
-                            firstDate: DateTime.now().subtract(
-                              const Duration(days: 1),
-                            ),
-                            lastDate: DateTime.now().add(
-                              const Duration(days: 365),
-                            ),
-                          );
-                          if (d != null) {
-                            setState(() => date = d);
-                            _actualiserPlaces();
-                          }
-                        },
-                        child: InputDecorator(
-                          decoration: const InputDecoration(
-                            labelText: 'Date du voyage',
-                            suffixIcon: Icon(Icons.event_rounded),
-                          ),
-                          child: Text(dateFr(date)),
-                        ),
-                      ),
-                      if ((_trajet?.horaires ?? const <String>[])
-                          .isNotEmpty) ...[
-                        const SizedBox(height: 12),
-                        Align(
-                          alignment: Alignment.centerLeft,
-                          child: Wrap(
-                            spacing: 8,
-                            runSpacing: 4,
-                            children: [
-                              for (final h in _trajet!.horaires)
-                                ChoiceChip(
-                                  label: Text(h),
-                                  selected: heure.text == h,
-                                  onSelected: (_) =>
-                                      setState(() => heure.text = h),
-                                ),
-                            ],
-                          ),
-                        ),
-                      ],
-                      const SizedBox(height: 12),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: TextFormField(
-                              textInputAction: TextInputAction.next,
-                              controller: heure,
-                              decoration: const InputDecoration(
-                                labelText: 'Heure',
-                                hintText: '08:00',
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: InkWell(
-                              borderRadius: BorderRadius.circular(14),
-                              onTap: _places == null ? null : _choisirPlace,
-                              child: InputDecorator(
-                                decoration: InputDecoration(
-                                  labelText: 'Place',
-                                  suffixIcon: siege.text.isEmpty
-                                      ? const Icon(Icons.event_seat_rounded)
-                                      : IconButton(
-                                          tooltip: 'Place automatique',
-                                          icon: const Icon(Icons.close_rounded),
-                                          onPressed: () =>
-                                              setState(() => siege.clear()),
-                                        ),
-                                ),
-                                child: Text(
-                                  siege.text.isNotEmpty
-                                      ? 'N° ${siege.text}'
-                                      : (_places?.suivante != null
-                                            ? 'Auto : n° ${_places!.suivante}'
-                                            : 'Automatique'),
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      if (_places != null) ...[
-                        const SizedBox(height: 10),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 9,
-                          ),
-                          decoration: BoxDecoration(
-                            color:
-                                (_places!.plein
-                                        ? const Color(0xFFDC2626)
-                                        : const Color(0xFF16A34A))
-                                    .withValues(alpha: .1),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Row(
-                            children: [
-                              Icon(
-                                _places!.plein
-                                    ? Icons.block_rounded
-                                    : Icons.event_seat_rounded,
-                                color: _places!.plein
-                                    ? const Color(0xFFDC2626)
-                                    : const Color(0xFF16A34A),
-                                size: 20,
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  _places!.plein
-                                      ? 'TRAJET PLEIN : les ${_places!.capacite} places sont attribuées. Plus de billet possible pour ce voyage.'
-                                      : '${_places!.libres} place${_places!.libres > 1 ? 's' : ''} libre${_places!.libres > 1 ? 's' : ''} sur ${_places!.capacite}',
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.w800,
-                                    fontSize: 13,
-                                    color: _places!.plein
-                                        ? const Color(0xFFDC2626)
-                                        : const Color(0xFF15803D),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                      const SizedBox(height: 12),
-                      TextFormField(
-                        textInputAction: TextInputAction.next,
-                        controller: prix,
-                        readOnly: _gratuit,
-                        onChanged: (_) => setState(() => _prixManuel = true),
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
-                        ),
-                        inputFormatters: [
-                          FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
-                        ],
-                        decoration: InputDecoration(
-                          labelText: 'Prix (FCFA) *',
-                          helperText: _trajet == null
-                              ? null
-                              : 'Prix du trajet : ${fcfa(_trajet!.prix)}',
-                        ),
-                        validator: (v) {
-                          final n = double.tryParse(
-                            (v ?? '').replaceAll(',', '.'),
-                          );
-                          return n == null || n < 0 ? 'Prix invalide' : null;
-                        },
-                      ),
-                      const SizedBox(height: 12),
-                      if (!_gratuit)
-                        ModePaiementChoix(
-                          valeur: _modePaiement,
-                          onChanged: (v) => setState(() => _modePaiement = v),
-                        ),
-                      if (!_gratuit && _modePaiement == 'especes') ...[
-                        const SizedBox(height: 12),
-                        TextFormField(
-                          controller: recu,
-                          keyboardType: TextInputType.number,
-                          inputFormatters: [
-                            FilteringTextInputFormatter.allow(
-                              RegExp(r'[0-9.,]'),
-                            ),
-                          ],
-                          onChanged: (_) => setState(() {}),
-                          decoration: const InputDecoration(
-                            labelText: 'Montant reçu du client (facultatif)',
-                            prefixIcon: Icon(Icons.payments_rounded),
-                          ),
-                          validator: (v) {
-                            if ((v ?? '').trim().isEmpty) return null;
-                            final r = _recuSaisi, p = _prixSaisi;
-                            if (r == null) return 'Montant invalide';
-                            if (p != null && r < p)
-                              return 'Inférieur au prix du billet';
-                            return null;
-                          },
-                        ),
-                        if (_aRendre > 0) ...[
-                          const SizedBox(height: 8),
-                          Container(
-                            padding: const EdgeInsets.all(12),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFFFF7ED),
-                              borderRadius: BorderRadius.circular(14),
-                              border: Border.all(
-                                color: const Color(0xFFEA580C),
-                              ),
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'Monnaie à rendre : ${fcfa(_aRendre)}',
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w900,
-                                    fontSize: 17,
-                                    color: Color(0xFFC2410C),
-                                  ),
-                                ),
-                                CheckboxListTile(
-                                  contentPadding: EdgeInsets.zero,
-                                  dense: true,
-                                  value: _monnaieDue,
-                                  onChanged: (v) =>
-                                      setState(() => _monnaieDue = v ?? false),
-                                  title: const Text(
-                                    'Pas de monnaie maintenant : à rembourser plus tard',
-                                    style: TextStyle(
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                  subtitle: const Text(
-                                    'La somme est imprimée sur le ticket ; le client est remboursé sur présentation (menu « Monnaies »).',
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ],
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 20),
-                FilledButton.icon(
-                  onPressed: (_saving || (_places?.plein ?? false))
-                      ? null
-                      : _enregistrer,
-                  icon: _saving
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white,
-                          ),
-                        )
-                      : const Icon(Icons.check_rounded),
-                  label: Text(
-                    (_places?.plein ?? false)
-                        ? 'Trajet plein'
-                        : 'Enregistrer le billet',
-                  ),
-                ),
-              ],
+    final passager = Form(
+      key: _forms[0],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SectionCard(
+            title: 'Passager',
+            icon: Icons.person_rounded,
+            child: ClientFields(
+              nom: nom,
+              telephone: tel,
+              validator: _req,
+              onTermine: () => _etapes.currentState?.suivant(),
+              onPick: (c) => setState(() {
+                if (!lockDepart && depart == null) depart = c.dernierDepartId;
+                arrivee ??= c.dernierArriveeId;
+                _appliquerTrajet();
+                _actualiserPlaces();
+              }),
             ),
           ),
-        ),
+          if (_fid != null && _fid!.actif) ...[
+            const SizedBox(height: 12),
+            _CarteFidelite(
+              statut: _fid!,
+              gratuit: _gratuit,
+              onChanged: (v) => setState(() {
+                _gratuit = v;
+                if (v) {
+                  prix.text = '0';
+                } else {
+                  _prixManuel = false;
+                  _appliquerTrajet();
+                }
+              }),
+            ),
+          ],
+        ],
       ),
+    );
+
+    final destination = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (lockDepart)
+          Text('Départ : ${nomGare(depart)}', style: const TextStyle(color: Brand.muted, fontWeight: FontWeight.w700))
+        else
+          DropdownButtonFormField<int>(
+            key: ValueKey('d$depart'),
+            initialValue: depart,
+            decoration: const InputDecoration(labelText: 'Gare de départ *'),
+            items: [for (final g in gares) DropdownMenuItem(value: g.id, child: Text(g.nom))],
+            onChanged: (v) => setState(() {
+              depart = v;
+              _appliquerTrajet();
+              _actualiserPlaces();
+            }),
+          ),
+        const SizedBox(height: 14),
+        const Text('Où va le passager ?', style: titre),
+        const SizedBox(height: 10),
+        ChoixGare(
+          gares: gares,
+          selection: arrivee,
+          exclure: depart,
+          prixDe: (id) {
+            final t = trajets.where((t) => t.gareDepartId == depart && t.gareArriveeId == id).firstOrNull;
+            return t == null ? null : fcfa(t.prix);
+          },
+          onChoix: (id) {
+            setState(() {
+              if (arrivee != id) {
+                arrivee = id;
+                _prixManuel = false;
+                // L'heure de l'ancien trajet ne vaut peut-être plus pour celui-ci.
+                final h = _trajet?.horaires ?? const <String>[];
+                if (h.isNotEmpty && !h.contains(heure.text)) heure.clear();
+              }
+              _appliquerTrajet();
+            });
+            _actualiserPlaces();
+            _etapes.currentState?.suivant();
+          },
+        ),
+      ],
+    );
+
+    final horaires = _trajet?.horaires ?? const <String>[];
+    final voyage = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text('${nomGare(depart)} → ${nomGare(arrivee)}', style: titre),
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            CaseChoix(titre: 'Aujourd\'hui', sous: dateFr(auj), choisi: memeJour(date, auj), onTap: () => _choisirDate(auj)),
+            CaseChoix(titre: 'Demain', sous: dateFr(demain), choisi: memeJour(date, demain), onTap: () => _choisirDate(demain)),
+            CaseChoix(
+              titre: 'Autre date',
+              sous: memeJour(date, auj) || memeJour(date, demain) ? null : dateFr(date),
+              choisi: !memeJour(date, auj) && !memeJour(date, demain),
+              onTap: () async {
+                final d = await showDatePicker(
+                  context: context,
+                  initialDate: date,
+                  firstDate: auj.subtract(const Duration(days: 1)),
+                  lastDate: auj.add(const Duration(days: 365)),
+                );
+                if (d != null) _choisirDate(d);
+              },
+            ),
+          ],
+        ),
+        const SizedBox(height: 18),
+        const Text('Heure du départ', style: titre),
+        const SizedBox(height: 10),
+        if (horaires.isNotEmpty)
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final h in horaires)
+                CaseChoix(
+                  titre: h,
+                  choisi: heure.text == h,
+                  onTap: () {
+                    setState(() => heure.text = h);
+                    _etapes.currentState?.suivant();
+                  },
+                ),
+            ],
+          ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: TextFormField(
+                controller: heure,
+                textInputAction: TextInputAction.done,
+                onFieldSubmitted: (_) => _etapes.currentState?.suivant(),
+                decoration: InputDecoration(
+                  labelText: horaires.isEmpty ? 'Heure' : 'Autre heure',
+                  hintText: '08:00',
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: InkWell(
+                borderRadius: BorderRadius.circular(14),
+                onTap: _places == null ? null : _choisirPlace,
+                child: InputDecorator(
+                  decoration: InputDecoration(
+                    labelText: 'Place',
+                    suffixIcon: siege.text.isEmpty
+                        ? const Icon(Icons.event_seat_rounded)
+                        : IconButton(
+                            tooltip: 'Place automatique',
+                            icon: const Icon(Icons.close_rounded),
+                            onPressed: () => setState(() => siege.clear()),
+                          ),
+                  ),
+                  child: Text(
+                    siege.text.isNotEmpty
+                        ? 'N° ${siege.text}'
+                        : (_places?.suivante != null ? 'Auto : n° ${_places!.suivante}' : 'Automatique'),
+                    style: const TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+        if (_places != null) ...[
+          const SizedBox(height: 10),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+            decoration: BoxDecoration(
+              color: (_places!.plein ? const Color(0xFFDC2626) : const Color(0xFF16A34A)).withValues(alpha: .1),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Text(
+              _places!.plein
+                  ? 'TRAJET PLEIN : les ${_places!.capacite} places sont attribuées.'
+                  : '${_places!.libres} place${_places!.libres > 1 ? 's' : ''} libre${_places!.libres > 1 ? 's' : ''} sur ${_places!.capacite}',
+              style: TextStyle(
+                fontWeight: FontWeight.w800,
+                fontSize: 13,
+                color: _places!.plein ? const Color(0xFFDC2626) : const Color(0xFF15803D),
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+
+    final p = _prixSaisi ?? 0;
+    final billets = [1000, 2000, 5000, 10000].where((b) => b > p && p > 0).take(3).toList();
+    final paiement = Form(
+      key: _forms[3],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Card(
+            color: Brand.orangeSoft,
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(nom.text.trim().isEmpty ? 'Passager ?' : nom.text.trim(), style: titre),
+                  Text('${nomGare(depart)} → ${nomGare(arrivee)}'),
+                  Text(
+                    '${dateFr(date)}${heure.text.trim().isEmpty ? '' : ' · ${heure.text.trim()}'}'
+                    ' · place ${siege.text.isNotEmpty ? siege.text : (_places?.suivante?.toString() ?? 'auto')}',
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          TextFormField(
+            controller: prix,
+            readOnly: _gratuit,
+            onChanged: (_) => setState(() => _prixManuel = true),
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))],
+            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
+            decoration: InputDecoration(
+              labelText: 'Prix (FCFA) *',
+              helperText: _trajet == null ? null : 'Prix du trajet : ${fcfa(_trajet!.prix)}',
+            ),
+            validator: (v) {
+              final n = double.tryParse((v ?? '').replaceAll(',', '.'));
+              return n == null || n < 0 ? 'Prix invalide' : null;
+            },
+          ),
+          const SizedBox(height: 12),
+          if (!_gratuit)
+            ModePaiementChoix(
+              valeur: _modePaiement,
+              onChanged: (v) => setState(() => _modePaiement = v),
+            ),
+          if (!_gratuit && _modePaiement == 'especes') ...[
+            const SizedBox(height: 12),
+            if (billets.isNotEmpty) ...[
+              const Text('Le client donne :', style: TextStyle(fontWeight: FontWeight.w700)),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  CaseChoix(titre: 'Compte juste', choisi: recu.text.isEmpty, onTap: () => setState(() => recu.clear())),
+                  for (final b in billets)
+                    CaseChoix(
+                      titre: fcfa(b.toDouble()),
+                      choisi: _recuSaisi == b,
+                      onTap: () => setState(() => recu.text = '$b'),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 10),
+            ],
+            TextFormField(
+              controller: recu,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))],
+              onChanged: (_) => setState(() {}),
+              decoration: const InputDecoration(
+                labelText: 'Autre montant reçu (facultatif)',
+                prefixIcon: Icon(Icons.payments_rounded),
+              ),
+              validator: (v) {
+                if ((v ?? '').trim().isEmpty) return null;
+                final r = _recuSaisi, pr = _prixSaisi;
+                if (r == null) return 'Montant invalide';
+                if (pr != null && r < pr) return 'Inférieur au prix du billet';
+                return null;
+              },
+            ),
+            if (_aRendre > 0) ...[
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFFF7ED),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: const Color(0xFFEA580C)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Monnaie à rendre : ${fcfa(_aRendre)}',
+                      style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 17, color: Color(0xFFC2410C)),
+                    ),
+                    CheckboxListTile(
+                      contentPadding: EdgeInsets.zero,
+                      dense: true,
+                      value: _monnaieDue,
+                      onChanged: (v) => setState(() => _monnaieDue = v ?? false),
+                      title: const Text(
+                        'Pas de monnaie maintenant : à rembourser plus tard',
+                        style: TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      subtitle: const Text('La somme est imprimée sur le ticket (menu « Monnaies »).'),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ],
+        ],
+      ),
+    );
+
+    return FormEtapes(
+      key: _etapes,
+      titre: 'Vendre un billet',
+      etapes: const ['Passager', 'Destination', 'Départ', 'Paiement'],
+      pages: [passager, destination, voyage, paiement],
+      verifier: _verifier,
+      onTerminer: _enregistrer,
+      libelleFin: (_places?.plein ?? false) ? 'Trajet plein' : 'Enregistrer le billet',
+      enCours: _saving,
+      finBloque: _places?.plein ?? false,
     );
   }
 }

@@ -18,7 +18,11 @@ class ClientFields extends StatefulWidget {
     this.onPick,
     this.nomLabel = 'Nom complet *',
     this.telLabel = 'Téléphone *',
+    this.onTermine,
   });
+
+  /// Touche « OK » du clavier sur le dernier champ (nom) : passer à l'étape suivante.
+  final VoidCallback? onTermine;
 
   final TextEditingController nom, telephone;
   final String? Function(String?)? validator;
@@ -111,7 +115,8 @@ class _ClientFieldsState extends State<ClientFields> {
         ),
         const SizedBox(height: 12),
         TextFormField(
-          textInputAction: TextInputAction.next,
+          textInputAction: widget.onTermine == null ? TextInputAction.next : TextInputAction.done,
+          onFieldSubmitted: widget.onTermine == null ? null : (_) => widget.onTermine!(),
           controller: widget.nom,
           textCapitalization: TextCapitalization.words,
           decoration: InputDecoration(
