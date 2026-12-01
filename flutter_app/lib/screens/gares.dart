@@ -68,7 +68,7 @@ class GaresScreen extends ConsumerWidget {
                                           CrossAxisAlignment.start,
                                       children: [
                                         Text(
-                                          g.nom,
+                                          g.escale ? '${g.nom} · escale' : g.nom,
                                           style: const TextStyle(
                                             fontWeight: FontWeight.w800,
                                           ),
@@ -166,12 +166,13 @@ class GaresScreen extends ConsumerWidget {
     final adresse = TextEditingController(text: g?.adresse);
     final resp = TextEditingController(text: g?.responsable);
     final tel = TextEditingController(text: g?.telephone);
+    var escale = g?.escale ?? false;
     final key = GlobalKey<FormState>();
     String? req(String? v) => (v ?? '').trim().isEmpty ? 'Requis' : null;
 
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => StatefulBuilder(builder: (ctx, setS) => AlertDialog(
         title: Text(
           g == null ? 'Nouvelle gare' : 'Modifier la gare',
           style: const TextStyle(fontWeight: FontWeight.w800),
@@ -212,6 +213,13 @@ class GaresScreen extends ConsumerWidget {
                     keyboardType: TextInputType.phone,
                     decoration: const InputDecoration(labelText: 'Téléphone'),
                   ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    value: escale,
+                    onChanged: (v) => setS(() => escale = v),
+                    title: const Text('Escale (arrêt en route)'),
+                    subtitle: const Text('Rangée dans « Autres arrêts » à la vente.'),
+                  ),
                 ],
               ),
             ),
@@ -230,7 +238,7 @@ class GaresScreen extends ConsumerWidget {
             child: const Text('Enregistrer'),
           ),
         ],
-      ),
+      )),
     );
     if (ok != true) return;
     String? nn(TextEditingController c) =>
@@ -242,6 +250,7 @@ class GaresScreen extends ConsumerWidget {
         'adresse': adresse.text.trim(),
         'responsable': nn(resp),
         'telephone': nn(tel),
+        'escale': escale,
       });
       ref.invalidate(garesProvider);
     } catch (e) {

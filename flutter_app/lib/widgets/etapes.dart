@@ -39,6 +39,9 @@ class FormEtapes extends StatefulWidget {
   final bool enCours, finBloque;
   final VoidCallback? onRetour;
 
+  /// Nombre de formulaires ouverts : l'écran principal cache alors « Nouveau » et la barre du bas.
+  static final ouverts = ValueNotifier<int>(0);
+
   @override
   State<FormEtapes> createState() => FormEtapesState();
 }
@@ -47,12 +50,19 @@ class FormEtapesState extends State<FormEtapes> {
   final _pc = PageController();
   int _page = 0;
 
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => FormEtapes.ouverts.value++);
+  }
+
   int get page => _page;
   bool get _derniere => _page == widget.pages.length - 1;
 
   @override
   void dispose() {
     _pc.dispose();
+    WidgetsBinding.instance.addPostFrameCallback((_) => FormEtapes.ouverts.value--);
     super.dispose();
   }
 
@@ -99,6 +109,7 @@ class FormEtapesState extends State<FormEtapes> {
                 Expanded(
                   child: PageView(
                     controller: _pc,
+                    physics: const NeverScrollableScrollPhysics(),
                     onPageChanged: (i) => setState(() => _page = i),
                     children: [
                       for (var i = 0; i < widget.pages.length; i++)
@@ -240,7 +251,8 @@ class _Bandeau extends StatelessWidget {
   );
 }
 
-/// Choix rapide d'une gare : grosses cases à toucher (les destinations du trajet d'abord, avec leur prix).
+/// Choix d'une gare : les gares principales en grandes cases (2 par ligne, avec le prix du trajet),
+/// les escales (arrêts en route) dans une liste à part, ouverte par « Autres arrêts ».
 class ChoixGare extends StatelessWidget {
   const ChoixGare({
     super.key,
@@ -261,43 +273,100 @@ class ChoixGare extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = gares.where((g) => g.id != exclure).toList();
-    final avecPrix = prixDe == null ? l : l.where((g) => prixDe!(g.id) != null).toList();
-    final autres = prixDe == null ? const <Gare>[] : l.where((g) => prixDe!(g.id) == null).toList();
-    // Nom raccourci, sauf si deux gares auraient alors le même nom (« Gare Banfora » et « Banfora »).
-    final doublons = <String>{};
-    final vus = <String>{};
-    for (final g in gares) {
-      if (!vus.add(nomCourt(g.nom).toLowerCase())) doublons.add(nomCourt(g.nom).toLowerCase());
-    }
-    String nom(Gare g) => doublons.contains(nomCourt(g.nom).toLowerCase()) ? g.nom : nomCourt(g.nom);
-    Widget cases(List<Gare> x) => Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: [
-        for (final g in x)
-          _Case(
-            titre: nom(g),
-            sous: prixDe?.call(g.id),
-            choisi: g.id == selection,
-            onTap: () => onChoix(g.id),
-          ),
-      ],
-    );
+    final principales = l.where((g) => !g.escale).toList();
+    final escales = l.where((g) => g.escale).toList()..sort((a, b) => a.nom.compareTo(b.nom));
+    final escaleChoisie = escales.where((g) => g.id == selection).firstOrNull;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        cases(avecPrix.isEmpty ? autres : avecPrix),
-        if (avecPrix.isNotEmpty && autres.isNotEmpty)
-          Theme(
-            data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-            child: ExpansionTile(
-              tilePadding: EdgeInsets.zero,
-              initiallyExpanded: selection != null && autres.any((g) => g.id == selection),
-              title: Text('Autres gares (${autres.length})', style: const TextStyle(fontWeight: FontWeight.w700)),
-              children: [cases(autres)],
-            ),
+        for (var i = 0; i < principales.length; i += 2) ...[
+          if (i > 0) const SizedBox(height: 8),
+          RangeeChoix(
+            children: [
+              for (final g in principales.skip(i).take(2))
+                _Case(
+                  titre: nomCourt(g.nom),
+                  sous: prixDe?.call(g.id),
+                  choisi: g.id == selection,
+                  onTap: () => onChoix(g.id),
+                ),
+              if (principales.length - i == 1) const SizedBox.shrink(),
+            ],
           ),
+        ],
+        if (escales.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          _Case(
+            titre: escaleChoisie == null ? 'Autres arrêts (escales)' : 'Escale : ${escaleChoisie.nom}',
+            sous: escaleChoisie == null ? '${escales.length} arrêts en route' : prixDe?.call(escaleChoisie.id),
+            icone: Icons.alt_route_rounded,
+            choisi: escaleChoisie != null,
+            onTap: () async {
+              final id = await showModalBottomSheet<int>(
+                context: context,
+                isScrollControlled: true,
+                showDragHandle: true,
+                builder: (c) => _ListeEscales(escales: escales, prixDe: prixDe, selection: selection),
+              );
+              if (id != null) onChoix(id);
+            },
+          ),
+        ],
       ],
+    );
+  }
+}
+
+class _ListeEscales extends StatefulWidget {
+  const _ListeEscales({required this.escales, required this.prixDe, required this.selection});
+  final List<Gare> escales;
+  final String? Function(int id)? prixDe;
+  final int? selection;
+
+  @override
+  State<_ListeEscales> createState() => _ListeEscalesState();
+}
+
+class _ListeEscalesState extends State<_ListeEscales> {
+  String _q = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final l = widget.escales.where((g) => g.nom.toLowerCase().contains(_q.toLowerCase())).toList();
+    return SizedBox(
+      height: MediaQuery.of(context).size.height * .7,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(16, 0, 16, MediaQuery.of(context).viewInsets.bottom),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text('Autres arrêts (escales)', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
+            const SizedBox(height: 10),
+            TextField(
+              onChanged: (v) => setState(() => _q = v),
+              decoration: const InputDecoration(hintText: 'Rechercher un arrêt', prefixIcon: Icon(Icons.search_rounded)),
+            ),
+            const SizedBox(height: 6),
+            Expanded(
+              child: ListView.separated(
+                itemCount: l.length,
+                separatorBuilder: (_, _) => const Divider(height: 1),
+                itemBuilder: (c, i) {
+                  final g = l[i];
+                  final prix = widget.prixDe?.call(g.id);
+                  return ListTile(
+                    title: Text(g.nom, style: const TextStyle(fontWeight: FontWeight.w700)),
+                    trailing: prix == null ? null : Text(prix, style: const TextStyle(color: Brand.muted)),
+                    selected: g.id == widget.selection,
+                    selectedColor: Brand.orange,
+                    onTap: () => Navigator.pop(context, g.id),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

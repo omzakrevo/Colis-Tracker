@@ -35,8 +35,15 @@ class _ColisFormScreenState extends ConsumerState<ColisFormScreen> {
   String? _type;
   bool _fragile = false;
   int _qte = 1;
-  double? get _prixUnitaire => double.tryParse(prix.text.replaceAll(',', '.'));
-  double get _total => (_prixUnitaire ?? 0) * _qte;
+  // Prix = 10 % de la valeur déclarée du colis, arrondi aux 50 F supérieurs, 1 000 F minimum.
+  static const tauxValeur = 0.10, prixMinimum = 1000.0;
+  double? get _valeur => double.tryParse(valeur.text.replaceAll(RegExp(r'[\s,]'), ''));
+  double get _total {
+    final v = _valeur;
+    if (v == null || v <= 0) return 0;
+    final p = ((v * tauxValeur) / 50).ceil() * 50.0;
+    return p < prixMinimum ? prixMinimum : p;
+  }
   final _etapes = GlobalKey<FormEtapesState>();
   bool _saving = false;
 
@@ -106,9 +113,7 @@ class _ColisFormScreenState extends ConsumerState<ColisFormScreen> {
         'poids': poids.text.trim().isEmpty
             ? null
             : double.parse(poids.text.replaceAll(',', '.')),
-        'valeur': valeur.text.trim().isEmpty
-            ? null
-            : double.parse(valeur.text.replaceAll(',', '.')),
+        'valeur': _valeur,
         // N'est envoyé que s'il est renseigné : le serveur sans la migration 24 ne connaît pas cette colonne.
         if (billet.text.trim().isNotEmpty)
           'billet_numero': billet.text.trim().toUpperCase(),
@@ -316,21 +321,21 @@ class _ColisFormScreenState extends ConsumerState<ColisFormScreen> {
             onChanged: (v) => setState(() => _fragile = v ?? false),
             title: const Text('Colis fragile', style: TextStyle(fontWeight: FontWeight.w700)),
           ),
-          Compteur(libelle: 'Quantité', valeur: _qte, onChanged: (v) => setState(() => _qte = v)),
-          const SizedBox(height: 12),
+          Compteur(libelle: 'Nombre de pièces', valeur: _qte, onChanged: (v) => setState(() => _qte = v)),
+          const Etiquette('Valeur du colis'),
           TextFormField(
-            controller: prix,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))],
+            controller: valeur,
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
             onChanged: (_) => setState(() {}),
             style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
-            decoration: InputDecoration(labelText: _qte > 1 ? 'Prix unitaire (FCFA) *' : 'Prix (FCFA) *', suffixText: 'FCFA'),
-            validator: (v) => (double.tryParse((v ?? '').replaceAll(',', '.')) ?? 0) <= 0 ? 'Le prix doit être supérieur à 0' : null,
+            decoration: const InputDecoration(labelText: 'Valeur déclarée (FCFA) *', suffixText: 'FCFA'),
+            validator: (v) => (_valeur ?? 0) <= 0 ? 'Indiquez la valeur du colis' : null,
           ),
           TotalBox(
-            libelle: 'Total',
+            libelle: 'Prix à payer',
             montant: fcfa(_total),
-            detail: _qte > 1 ? '$_qte × ${fcfa(_prixUnitaire ?? 0)}' : null,
+            detail: '10 % de la valeur · minimum ${fcfa(prixMinimum)}',
           ),
         ],
       ),
@@ -378,17 +383,7 @@ class _ColisFormScreenState extends ConsumerState<ColisFormScreen> {
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             decoration: const InputDecoration(labelText: 'Poids (kg)'),
           ),
-          const SizedBox(height: 10),
-          TextFormField(
-            controller: valeur,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: const InputDecoration(labelText: 'Valeur déclarée (FCFA)', suffixText: 'FCFA'),
-            validator: (v) {
-              if (v == null || v.trim().isEmpty) return null;
-              final n = double.tryParse(v.replaceAll(',', '.'));
-              return n == null || n < 0 ? 'Valeur invalide' : null;
-            },
-          ),
+
           const SizedBox(height: 10),
           TextFormField(
             controller: billet,

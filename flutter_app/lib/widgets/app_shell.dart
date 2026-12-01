@@ -13,6 +13,7 @@ import '../data/models.dart';
 import '../data/providers.dart';
 import '../data/reseau.dart';
 import 'common.dart';
+import 'etapes.dart';
 import 'mot_de_passe.dart';
 import 'update_dialog.dart';
 import 'sync_banner.dart';
@@ -240,6 +241,11 @@ class AppShell extends ConsumerWidget {
     // Clavier ouvert : barre du bas et bouton flottant masqués, sinon l'écran des petits téléphones est mangé.
     final clavier = MediaQuery.viewInsetsOf(context).bottom > 0;
     final bottomIdx = onglets.indexWhere((i) => _active(i.path));
+    return ValueListenableBuilder<int>(
+      // Formulaire de saisie ouvert : ni « Nouveau » ni barre du bas (ils cachaient « Enregistrer »).
+      valueListenable: FormEtapes.ouverts,
+      builder: (context, nbFormulaires, _) {
+    final formulaire = nbFormulaires > 0;
     return Scaffold(
       appBar: clavier
           // Clavier ouvert : toute la hauteur sert à la saisie.
@@ -299,7 +305,8 @@ class AppShell extends ConsumerWidget {
         child: body,
       ),
       floatingActionButton:
-          (clavier ||
+          (formulaire ||
+              clavier ||
               location.startsWith('/scanner') ||
               location.endsWith('/nouveau') ||
               location.startsWith('/billets/verifier') ||
@@ -326,7 +333,7 @@ class AppShell extends ConsumerWidget {
               duration: 500.ms,
               curve: Curves.easeOutBack,
             ),
-      bottomNavigationBar: (me.isSuper || me.isBarragiste || clavier)
+      bottomNavigationBar: (formulaire || me.isSuper || me.isBarragiste || clavier)
           ? null
           : NavigationBar(
               selectedIndex: bottomIdx < 0 ? 0 : bottomIdx,
@@ -338,6 +345,8 @@ class AppShell extends ConsumerWidget {
                   NavigationDestination(icon: Icon(i.icon), label: i.label),
               ],
             ),
+    );
+      },
     );
   }
 }

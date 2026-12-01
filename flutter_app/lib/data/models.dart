@@ -8,11 +8,15 @@ class Gare {
     required this.adresse,
     this.responsable,
     this.telephone,
+    this.escale = false,
   });
 
   final int id;
   final String nom, ville, adresse;
   final String? responsable, telephone;
+
+  /// Arrêt en route (pas une gare principale) : rangé dans « Autres arrêts » à la saisie.
+  final bool escale;
 
   Map<String, dynamic> toJson() => {
     'id': id,
@@ -21,6 +25,7 @@ class Gare {
     'adresse': adresse,
     'responsable': responsable,
     'telephone': telephone,
+    'escale': escale,
   };
 
   factory Gare.fromJson(Map<String, dynamic> j) => Gare(
@@ -30,6 +35,7 @@ class Gare {
     adresse: j['adresse'] as String,
     responsable: j['responsable'] as String?,
     telephone: j['telephone'] as String?,
+    escale: j['escale'] == true,
   );
 }
 

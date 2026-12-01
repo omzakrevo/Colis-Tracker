@@ -733,6 +733,7 @@ class _BilletFormScreenState extends ConsumerState<BilletFormScreen> {
           : (_nb > 1 && !_gratuit ? 'Enregistrer les $_nb billets' : 'Enregistrer le billet'),
       enCours: _saving,
       finBloque: _places?.plein ?? false,
+      onRetour: () => context.canPop() ? context.pop() : context.go('/billets'),
     );
   }
 }
