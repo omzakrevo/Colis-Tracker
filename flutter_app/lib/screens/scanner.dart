@@ -10,6 +10,7 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../core/format.dart';
 import '../core/identifiant.dart';
+import '../core/horloge.dart';
 import '../core/theme.dart';
 import '../data/models.dart';
 import '../data/providers.dart';
@@ -57,7 +58,10 @@ class _ScanItem {
 }
 
 class ScannerScreen extends ConsumerStatefulWidget {
-  const ScannerScreen({super.key});
+  const ScannerScreen({super.key, this.modeInitial, this.heure});
+
+  /// Ouvert depuis le bordereau ou « Cars en route » : action et car déjà choisis.
+  final String? modeInitial, heure;
 
   @override
   ConsumerState<ScannerScreen> createState() => _ScannerScreenState();
@@ -82,11 +86,57 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen> {
       ? const [ScanMode.embarquement, ScanMode.dechargement]
       : ScanMode.values;
 
+  // Car dans lequel on charge (embarquement) : heure de départ du jour, choisie en haut de l'écran.
+  String? _car;
+  List<String> _cars = const [];
+
   @override
   void initState() {
     super.initState();
-    _mode = _barragiste ? ScanMode.embarquement : ScanMode.consulter;
+    final m = ScanMode.values.where((x) => x.code == widget.modeInitial).firstOrNull;
+    _mode = m != null && _modes.contains(m) ? m : (_barragiste ? ScanMode.embarquement : ScanMode.consulter);
+    _car = widget.heure;
+    _chargerCars();
   }
+
+  Future<void> _chargerCars() async {
+    try {
+      final l = await Repo.departsJour(null, Horloge.maintenant());
+      if (!mounted) return;
+      setState(() {
+        _cars = [for (final d in l) '${d['heure']}'].where((h) => h.isNotEmpty).toList();
+        if (_car != null && !_cars.contains(_car)) _cars = [_car!, ..._cars];
+      });
+    } catch (_) {}
+  }
+
+  /// Choix du car (embarquement) : les colis scannés sont rattachés à ce départ.
+  Widget _choixCar() => Padding(
+    padding: const EdgeInsets.only(top: 10),
+    child: SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          const Text('Car : ', style: TextStyle(fontWeight: FontWeight.w800)),
+          for (final h in [null, ..._cars])
+            Padding(
+              padding: const EdgeInsets.only(right: 6),
+              child: ChoiceChip(
+                label: Text(h ?? 'Heure du billet'),
+                selected: _car == h,
+                showCheckmark: false,
+                selectedColor: ScanMode.embarquement.color,
+                labelStyle: TextStyle(
+                  fontWeight: FontWeight.w700,
+                  color: _car == h ? Colors.white : Brand.ink,
+                ),
+                onSelected: (_) => setState(() => _car = h),
+              ),
+            ),
+        ],
+      ),
+    ),
+  );
 
   @override
   void dispose() {
@@ -188,6 +238,8 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen> {
       final res = await Repo.scanLot(
         _mode.code,
         lot.map((i) => i.numero).toList(),
+        heure: _mode == ScanMode.embarquement ? _car : null,
+        jour: _mode == ScanMode.embarquement ? Horloge.maintenant() : null,
       );
       ref.read(tickProvider.notifier).bump();
       if (!mounted) return;
@@ -488,6 +540,7 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen> {
           children: [
             if (wide || !court) header,
             _modeSelector(),
+            if (_mode == ScanMode.embarquement) _choixCar(),
             const SizedBox(height: 12),
             Expanded(
               child: wide

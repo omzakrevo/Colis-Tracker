@@ -53,6 +53,7 @@ const _cloture = _Item(
 );
 const _imprimante = _Item('/imprimante', 'Imprimante', Icons.print_rounded);
 const _bordereau = _Item('/bordereau', 'Bordereau', Icons.assignment_rounded);
+const _cars = _Item('/cars', 'Cars en route', Icons.directions_bus_rounded);
 const _monnaies = _Item('/monnaies', 'Monnaies à rendre', Icons.savings_rounded);
 const _scanner = _Item('/scanner', 'Scanner', Icons.qr_code_scanner_rounded);
 
@@ -94,6 +95,7 @@ List<_Item> _menu(Profil me, [bool finance = false]) => me.isBarragiste
         if (me.voitBillets && !me.vendDepuisSaGare) _billets,
         if (me.peutVerifierBillets) _verifier,
         _bordereau,
+        _cars,
         if (me.peutVendreBillets || me.peutVerifierBillets) _monnaies,
         _cloture,
         _imprimante,

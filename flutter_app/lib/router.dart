@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import 'data/providers.dart';
 import 'screens/bordereau.dart';
+import 'screens/cars_en_route.dart';
 import 'screens/monnaies.dart';
 import 'screens/attente.dart';
 import 'screens/billet_detail.dart';
@@ -206,7 +207,18 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
           GoRoute(
             path: '/scanner',
-            pageBuilder: (c, s) => _page(s, const ScannerScreen()),
+            pageBuilder: (c, s) => _page(
+              s,
+              ScannerScreen(
+                key: ValueKey(s.uri.query),
+                modeInitial: s.uri.queryParameters['mode'],
+                heure: s.uri.queryParameters['heure'],
+              ),
+            ),
+          ),
+          GoRoute(
+            path: '/cars',
+            pageBuilder: (c, s) => _page(s, const CarsEnRouteScreen()),
           ),
           GoRoute(
             path: '/recherche',

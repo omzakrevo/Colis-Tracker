@@ -314,7 +314,7 @@ class _Contenu extends ConsumerWidget {
               label: const Text('Vérifier les billets'),
             ),
             OutlinedButton.icon(
-              onPressed: () => context.push('/scanner'),
+              onPressed: () => context.push('/scanner?mode=embarquement&heure=${Uri.encodeQueryComponent('${b['heure']}')}'),
               icon: const Icon(Icons.inventory_2_rounded),
               label: const Text('Scanner les colis'),
             ),

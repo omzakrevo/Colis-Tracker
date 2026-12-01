@@ -1060,16 +1060,24 @@ class Repo {
 
   /// Embarquement / déchargement de plusieurs colis d'un coup (scan rapide).
   /// Sans internet, le lot est mis en attente et les résultats sont marqués « en attente d'envoi ».
+  /// [heure] et [jour] : le car dans lequel les colis sont chargés (embarquement).
   static Future<List<ScanResult>> scanLot(
     String mode,
-    List<String> numeros,
-  ) async {
+    List<String> numeros, {
+    String? heure,
+    DateTime? jour,
+  }) async {
     try {
-      return await _scanLotServeur(mode, numeros).reseau(_delaiEcriture);
+      return await _scanLotServeur(mode, numeros, heure: heure, jour: jour).reseau(_delaiEcriture);
     } catch (e) {
       if (!estErreurReseau(e)) rethrow;
     }
-    await Outbox.ajouter('scan', {'mode': mode, 'numeros': numeros});
+    await Outbox.ajouter('scan', {
+      'mode': mode,
+      'numeros': numeros,
+      if (heure != null) 'heure': heure,
+      if (jour != null) 'jour': _iso(jour),
+    });
     return [
       for (final n in numeros)
         ScanResult(
@@ -1084,11 +1092,18 @@ class Repo {
 
   static Future<List<ScanResult>> _scanLotServeur(
     String mode,
-    List<String> numeros,
-  ) async {
+    List<String> numeros, {
+    String? heure,
+    DateTime? jour,
+  }) async {
     final rows = await _db.rpc(
       'scan_lot',
-      params: {'p_mode': mode, 'p_numeros': numeros},
+      params: {
+        'p_mode': mode,
+        'p_numeros': numeros,
+        if (heure != null && heure.isNotEmpty) 'p_heure': heure,
+        if (jour != null) 'p_jour': _iso(jour),
+      },
     ) as List;
     return rows
         .map(
@@ -1225,6 +1240,8 @@ class Repo {
         final res = await _scanLotServeur(
           p['mode'] as String,
           List<String>.from(p['numeros'] as List),
+          heure: p['heure'] as String?,
+          jour: p['jour'] == null ? null : DateTime.tryParse('${p['jour']}'),
         );
         for (final r in res.where((r) => !r.ok)) {
           await Outbox.rejeter(
@@ -1234,6 +1251,8 @@ class Repo {
               payload: {
                 'mode': p['mode'],
                 'numeros': [r.numero],
+                if (p['heure'] != null) 'heure': p['heure'],
+                if (p['jour'] != null) 'jour': p['jour'],
               },
               createdAt: op.createdAt,
             ),
@@ -1431,6 +1450,17 @@ class Repo {
         'p_gare': gare,
         'p_jour': _iso(jour),
       });
+
+  /// Cars en route vers la gare : colis à descendre ici, total du car, passagers qui descendent.
+  static Future<List<Map<String, dynamic>>> carsEnRoute([int? gare]) => _lire<List<Map<String, dynamic>>>(
+    'cars_${gare ?? 'moi'}',
+    () async => [
+      for (final x in (await _db.rpc('cars_en_route', params: {'p_gare': gare}) as List? ?? const []))
+        Map<String, dynamic>.from(x as Map),
+    ],
+    (l) => l,
+    (o) => [for (final x in o as List) Map<String, dynamic>.from(x as Map)],
+  );
 
   /// Bordereau d'un départ : passagers (montés ou non) et colis (chargés ou manquants).
   static Future<Map<String, dynamic>> bordereau(
