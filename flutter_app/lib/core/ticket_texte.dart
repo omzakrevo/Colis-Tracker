@@ -367,6 +367,30 @@ List<int> clotureTexte(
 double _n(Object? v) => v is num ? v.toDouble() : double.tryParse('$v') ?? 0;
 
 /// Rapport d'un départ (à imprimer au départ du car, pour faire le compte) : passagers, argent, colis, convoyeur.
+/// Chiffres du rapport de départ remis au convoyeur : uniquement les comptes.
+class ResumeDepart {
+  final int passagers, colis, monnaies;
+  final double sommePassagers, sommeColis, sommeMonnaie;
+  const ResumeDepart(this.passagers, this.colis, this.monnaies, this.sommePassagers, this.sommeColis, this.sommeMonnaie);
+
+  factory ResumeDepart.de(Map<String, dynamic> b) {
+    final pass = [for (final e in (b['passagers'] as List? ?? const [])) Map<String, dynamic>.from(e as Map)];
+    final colis = [
+      for (final e in (b['colis'] as List? ?? const [])) Map<String, dynamic>.from(e as Map),
+    ].where((c) => c['charge'] == true).toList();
+    final dues = pass.where((p) => _n(p['monnaie_due']) > 0).toList();
+    return ResumeDepart(
+      pass.length,
+      colis.length,
+      dues.length,
+      pass.fold(0, (s, p) => s + _n(p['prix'])),
+      colis.fold(0, (s, c) => s + _n(c['prix'])),
+      dues.fold(0, (s, p) => s + _n(p['monnaie_due'])),
+    );
+  }
+}
+
+/// Rapport d'un départ (ticket thermique) remis au convoyeur : nombres et sommes seulement.
 List<int> rapportDepartTexte(
   Generator g,
   int cols,
@@ -375,68 +399,21 @@ List<int> rapportDepartTexte(
   required String imprimePar,
   required DateTime le,
 }) => _doc(g, cols, (d) {
-  final pass = [
-    for (final e in (b['passagers'] as List? ?? const []))
-      Map<String, dynamic>.from(e as Map),
-  ];
-  final colis = [
-    for (final e in (b['colis'] as List? ?? const []))
-      Map<String, dynamic>.from(e as Map),
-  ];
+  final r = ResumeDepart.de(b);
   d.entete(co, 'RAPPORT DE DEPART');
   d.champ('GARE', '${b['gare'] ?? ''}');
   d.champ('DATE', dateFr(DateTime.parse('${b['jour']}')));
   d.ligne('DEPART : ${b['heure']}', taille: PosTextSize.size2);
-  if ('${b['destinations'] ?? ''}'.isNotEmpty)
-    d.champ('VERS', '${b['destinations']}');
+  if ('${b['destinations'] ?? ''}'.isNotEmpty) d.champ('VERS', '${b['destinations']}');
   d.champ('CONVOYEUR', '${b['convoyeur'] ?? ''}'.isEmpty ? '-' : '${b['convoyeur']}');
   d.trait();
-  d.centre('PASSAGERS (${pass.length})');
-  double total = 0, especes = 0, om = 0, monnaie = 0;
-  var gratuits = 0;
-  for (final p in pass) {
-    final prix = _n(p['prix']);
-    total += prix;
-    if (p['gratuit'] == true) gratuits++;
-    if (p['mode_paiement'] == 'orange_money') {
-      om += prix;
-    } else {
-      especes += prix;
-    }
-    monnaie += _n(p['monnaie_due']);
-    final place = '${p['siege'] ?? ''}'.isEmpty ? '--' : '${p['siege']}'.padLeft(2);
-    d.ligne(
-      '$place ${p['nom']}${p['gratuit'] == true ? ' (GRATUIT)' : ''}',
-      gras: false,
-    );
-    d.ligne(
-      '   ${p['destination'] ?? ''} ${_fcfa(prix)}${p['mode_paiement'] == 'orange_money' ? ' OM' : ''}'
-      '${_n(p['monnaie_due']) > 0 ? ' MONNAIE DUE ${_fcfa(_n(p['monnaie_due']))}' : ''}',
-      gras: false,
-    );
-  }
-  if (pass.isEmpty) d.centre('Aucun passager', gras: false);
+  d.champ('PASSAGERS ENREGISTRES', '${r.passagers}');
+  d.champ('COLIS DANS LE CAR', '${r.colis}');
+  d.champ('MONNAIES A RENDRE', '${r.monnaies}');
   d.trait();
-  final charges = colis.where((c) => c['charge'] == true).toList();
-  final colisMontant = charges.fold<double>(0, (s, c) => s + _n(c['prix']));
-  d.centre('COLIS CHARGES (${charges.length})');
-  for (final c in charges) {
-    d.ligne('${c['numero']} ${c['destination'] ?? ''}', gras: false);
-  }
-  final manquants = colis.length - charges.length;
-  if (manquants > 0) d.champ('COLIS NON CHARGES', '$manquants');
-  d.trait();
-  d.champ('PASSAGERS', '${pass.length}${gratuits > 0 ? ' (dont $gratuits gratuits)' : ''}');
-  d.champ('ESPECES', _fcfa(especes));
-  d.champ('ORANGE MONEY', _fcfa(om));
-  if (monnaie > 0) d.champ('MONNAIE DUE', _fcfa(monnaie));
-  d.champ('COLIS', _fcfa(colisMontant));
-  d.centre('TOTAL BILLETS');
-  d.centre(_fcfa(total), taille: PosTextSize.size2);
-  if (monnaie > 0) {
-    d.centre('ESPECES EN CAISSE (AVEC MONNAIE DUE)');
-    d.centre(_fcfa(especes + monnaie));
-  }
+  d.champ('SOMME PASSAGERS', _fcfa(r.sommePassagers));
+  d.champ('SOMME COLIS', _fcfa(r.sommeColis));
+  d.champ('MONNAIE A DONNER', _fcfa(r.sommeMonnaie));
   d.trait();
   d.champ('IMPRIME PAR', imprimePar);
   d.champ('LE', dateHeureFr(le));

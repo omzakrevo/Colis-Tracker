@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:vip_colis/core/ticket_texte.dart';
 import 'package:vip_colis/data/models.dart';
 
 void main() {
@@ -25,5 +26,26 @@ void main() {
     final sans = Ticket.fromJson({...t.toJson(), 'montant_recu': null, 'monnaie_due': null});
     expect(sans.monnaieDue, 0);
     expect(sans.monnaieARendre, isFalse);
+  });
+
+  test('rapport de départ : nombres et sommes uniquement', () {
+    final r = ResumeDepart.de({
+      'passagers': [
+        {'prix': 4500, 'monnaie_due': 500},
+        {'prix': 4500, 'monnaie_due': 0},
+        {'prix': '3000', 'monnaie_due': 2000},
+      ],
+      'colis': [
+        {'prix': 1000, 'charge': true},
+        {'prix': 2500, 'charge': true},
+        {'prix': 9000, 'charge': false},
+      ],
+    });
+    expect(r.passagers, 3);
+    expect(r.colis, 2);
+    expect(r.monnaies, 2);
+    expect(r.sommePassagers, 12000);
+    expect(r.sommeColis, 3500);
+    expect(r.sommeMonnaie, 2500);
   });
 }

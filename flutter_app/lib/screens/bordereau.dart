@@ -485,21 +485,70 @@ Future<void> _imprimerRapport(
     final ok = await Imprimante.imprimerDirect(
       RoleImprimante.client,
       'Rapport-depart-${b2['heure']}',
-      (format) => bordereauPdf(b2),
+      (format) => rapportDepartPdf(b2, me?.nom ?? '', le, format),
       texte: (g, cols) => rapportDepartTexte(g, cols, co, b2, imprimePar: me?.nom ?? '', le: le),
       logo: co.logo,
     );
     if (!ok) {
       await Printing.layoutPdf(
         name: 'Rapport-depart-${b2['heure']}',
-        format: PdfPageFormat.a4,
-        onLayout: (format) => bordereauPdf(b2),
+        format: PdfPageFormat.roll80,
+        onLayout: (format) => rapportDepartPdf(b2, me?.nom ?? '', le, format),
       );
     }
     onImprime();
   } catch (e) {
     if (context.mounted) toast(context, errMsg(e), error: true);
   }
+}
+
+/// Rapport de départ en PDF (si pas d'imprimante thermique) : nombres et sommes seulement.
+Future<Uint8List> rapportDepartPdf(Map<String, dynamic> b, String par, DateTime le, PdfPageFormat format) async {
+  final r = ResumeDepart.de(b);
+  final doc = pw.Document();
+  pw.Widget l(String a, String v, {double t = 10}) => pw.Padding(
+    padding: const pw.EdgeInsets.symmetric(vertical: 3),
+    child: pw.Row(
+      mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+      children: [
+        pw.Text(pdfTexte(a), style: pw.TextStyle(fontSize: t)),
+        pw.Text(pdfTexte(v), style: pw.TextStyle(fontSize: t, fontWeight: pw.FontWeight.bold)),
+      ],
+    ),
+  );
+  doc.addPage(
+    pw.Page(
+      pageFormat: format.copyWith(marginLeft: 8, marginRight: 8, marginTop: 10, marginBottom: 10),
+      build: (c) => pw.Column(
+        crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+        children: [
+          pw.Center(child: pw.Text('RAPPORT DE DEPART', style: pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold))),
+          pw.SizedBox(height: 6),
+          l('Gare', '${b['gare'] ?? ''}'),
+          l('Date', dateFr(DateTime.parse('${b['jour']}'))),
+          l('Départ', '${b['heure']}', t: 13),
+          l('Convoyeur', '${b['convoyeur'] ?? ''}'.isEmpty ? '-' : '${b['convoyeur']}'),
+          pw.Divider(),
+          l('Passagers enregistrés', '${r.passagers}', t: 12),
+          l('Colis dans le car', '${r.colis}', t: 12),
+          l('Monnaies à rendre', '${r.monnaies}', t: 12),
+          pw.Divider(),
+          l('Somme passagers', fcfa(r.sommePassagers), t: 12),
+          l('Somme colis', fcfa(r.sommeColis), t: 12),
+          l('Monnaie à donner', fcfa(r.sommeMonnaie), t: 12),
+          pw.Divider(),
+          l('Imprimé par', par),
+          l('Le', dateHeureFr(le)),
+          pw.SizedBox(height: 14),
+          pw.Text('Signature chef de gare :', style: const pw.TextStyle(fontSize: 9)),
+          pw.SizedBox(height: 22),
+          pw.Text('Signature convoyeur :', style: const pw.TextStyle(fontSize: 9)),
+          pw.SizedBox(height: 22),
+        ],
+      ),
+    ),
+  );
+  return doc.save();
 }
 
 /// PDF A4 du bordereau, à imprimer ou partager (WhatsApp, e-mail…).
