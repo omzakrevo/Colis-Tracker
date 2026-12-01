@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../core/format.dart';
+import '../core/horloge.dart';
 import '../core/theme.dart';
 import '../core/imprimante.dart';
 import '../data/models.dart';
@@ -48,7 +49,7 @@ class _BilletFormScreenState extends ConsumerState<BilletFormScreen> {
   final heure = TextEditingController();
   final siege = TextEditingController();
   int? depart, arrivee;
-  DateTime date = DateTime.now();
+  DateTime date = Horloge.maintenant();
   bool _init = false, _saving = false;
   bool _prixManuel = false;
   PlacesVoyage? _places;
@@ -425,7 +426,7 @@ class _BilletFormScreenState extends ConsumerState<BilletFormScreen> {
     }
     final lockDepart = me != null && me.vendDepuisSaGare && me.gareId != null;
     String nomGare(int? id) => gares.where((g) => g.id == id).firstOrNull?.nom ?? '';
-    final auj = DateTime.now();
+    final auj = Horloge.maintenant();
     final demain = auj.add(const Duration(days: 1));
     bool memeJour(DateTime a, DateTime b) => a.year == b.year && a.month == b.month && a.day == b.day;
     const titre = TextStyle(fontWeight: FontWeight.w800, fontSize: 16);
@@ -435,24 +436,21 @@ class _BilletFormScreenState extends ConsumerState<BilletFormScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SectionCard(
-            title: 'Passager',
-            icon: Icons.person_rounded,
-            child: ClientFields(
-              nom: nom,
-              telephone: tel,
-              validator: _req,
-              onTermine: () => _etapes.currentState?.suivant(),
-              onPick: (c) => setState(() {
-                if (!lockDepart && depart == null) depart = c.dernierDepartId;
-                arrivee ??= c.dernierArriveeId;
-                _appliquerTrajet();
-                _actualiserPlaces();
-              }),
-            ),
+          const SizedBox(height: 4),
+          ClientFields(
+            nom: nom,
+            telephone: tel,
+            validator: _req,
+            onTermine: () => _etapes.currentState?.suivant(),
+            onPick: (c) => setState(() {
+              if (!lockDepart && depart == null) depart = c.dernierDepartId;
+              arrivee ??= c.dernierArriveeId;
+              _appliquerTrajet();
+              _actualiserPlaces();
+            }),
           ),
           if (_fid != null && _fid!.actif) ...[
-            const SizedBox(height: 12),
+            const SizedBox(height: 8),
             _CarteFidelite(
               statut: _fid!,
               gratuit: _gratuit,
@@ -518,22 +516,30 @@ class _BilletFormScreenState extends ConsumerState<BilletFormScreen> {
     );
 
     final horaires = _trajet?.horaires ?? const <String>[];
+    Widget puce(String t, bool choisi, VoidCallback onTap) => Padding(
+      padding: const EdgeInsets.only(right: 6),
+      child: ChoiceChip(
+        label: Text(t, style: const TextStyle(fontWeight: FontWeight.w700)),
+        selected: choisi,
+        showCheckmark: false,
+        selectedColor: Brand.orange,
+        labelStyle: TextStyle(color: choisi ? Colors.white : Brand.ink),
+        onSelected: (_) => onTap(),
+      ),
+    );
+    final autreDate = !memeJour(date, auj) && !memeJour(date, demain);
     final voyage = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('${nomGare(depart)} → ${nomGare(arrivee)}', style: titre),
-        const SizedBox(height: 12),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            CaseChoix(titre: 'Aujourd\'hui', sous: dateFr(auj), choisi: memeJour(date, auj), onTap: () => _choisirDate(auj)),
-            CaseChoix(titre: 'Demain', sous: dateFr(demain), choisi: memeJour(date, demain), onTap: () => _choisirDate(demain)),
-            CaseChoix(
-              titre: 'Autre date',
-              sous: memeJour(date, auj) || memeJour(date, demain) ? null : dateFr(date),
-              choisi: !memeJour(date, auj) && !memeJour(date, demain),
-              onTap: () async {
+        Text('→ ${nomCourt(nomGare(arrivee))}', style: titre, maxLines: 1, overflow: TextOverflow.ellipsis),
+        const SizedBox(height: 6),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              puce('Aujourd\'hui', memeJour(date, auj), () => _choisirDate(auj)),
+              puce('Demain', memeJour(date, demain), () => _choisirDate(demain)),
+              puce(autreDate ? dateFr(date) : 'Autre date…', autreDate, () async {
                 final d = await showDatePicker(
                   context: context,
                   initialDate: date,
@@ -541,13 +547,13 @@ class _BilletFormScreenState extends ConsumerState<BilletFormScreen> {
                   lastDate: auj.add(const Duration(days: 365)),
                 );
                 if (d != null) _choisirDate(d);
-              },
-            ),
-          ],
+              }),
+            ],
+          ),
         ),
-        const SizedBox(height: 18),
-        const Text('Heure du départ', style: titre),
         const SizedBox(height: 10),
+        const Text('Heure du départ', style: titre),
+        const SizedBox(height: 6),
         if (horaires.isNotEmpty)
           Wrap(
             spacing: 8,
@@ -635,24 +641,17 @@ class _BilletFormScreenState extends ConsumerState<BilletFormScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Card(
-            color: Brand.orangeSoft,
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(nom.text.trim().isEmpty ? 'Passager ?' : nom.text.trim(), style: titre),
-                  Text('${nomGare(depart)} → ${nomGare(arrivee)}'),
-                  Text(
-                    '${dateFr(date)}${heure.text.trim().isEmpty ? '' : ' · ${heure.text.trim()}'}'
-                    ' · place ${siege.text.isNotEmpty ? siege.text : (_places?.suivante?.toString() ?? 'auto')}',
-                  ),
-                ],
-              ),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(color: Brand.orangeSoft, borderRadius: BorderRadius.circular(12)),
+            child: Text(
+              '${nom.text.trim().isEmpty ? 'Passager ?' : nom.text.trim()} → ${nomCourt(nomGare(arrivee))}\n'
+              '${dateFr(date)}${heure.text.trim().isEmpty ? '' : ' · ${heure.text.trim()}'}'
+              ' · place ${siege.text.isNotEmpty ? siege.text : (_places?.suivante?.toString() ?? 'auto')}',
+              style: const TextStyle(fontWeight: FontWeight.w700),
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
           TextFormField(
             controller: prix,
             readOnly: _gratuit,
@@ -662,7 +661,7 @@ class _BilletFormScreenState extends ConsumerState<BilletFormScreen> {
             style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
             decoration: InputDecoration(
               labelText: 'Prix (FCFA) *',
-              helperText: _trajet == null ? null : 'Prix du trajet : ${fcfa(_trajet!.prix)}',
+              helperText: _trajet == null || _trajet!.prix == _prixSaisi ? null : 'Prix du trajet : ${fcfa(_trajet!.prix)}',
             ),
             validator: (v) {
               final n = double.tryParse((v ?? '').replaceAll(',', '.'));
@@ -751,7 +750,7 @@ class _BilletFormScreenState extends ConsumerState<BilletFormScreen> {
     return FormEtapes(
       key: _etapes,
       titre: 'Vendre un billet',
-      etapes: const ['Passager', 'Destination', 'Départ', 'Paiement'],
+      etapes: const ['Client', 'Trajet', 'Heure', 'Payer'],
       pages: [passager, destination, voyage, paiement],
       verifier: _verifier,
       onTerminer: _enregistrer,
@@ -796,22 +795,18 @@ class _CarteFidelite extends StatelessWidget {
         ),
       );
     }
-    return Card(
-      child: ListTile(
-        leading: const Icon(
-          Icons.card_giftcard_rounded,
-          color: Color(0xFFEE801E),
+    // Simple rappel sur une ligne (la récompense, elle, reste bien visible quand elle est atteinte).
+    return Row(
+      children: [
+        const Icon(Icons.card_giftcard_rounded, color: Color(0xFFEE801E), size: 18),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Text(
+            'Fidélité ${s.voyages}/${s.seuil} · encore ${s.restant} avant un voyage gratuit',
+            style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+          ),
         ),
-        title: Text(
-          'Fidélité : ${s.voyages} / ${s.seuil} voyages',
-          style: const TextStyle(fontWeight: FontWeight.w700),
-        ),
-        subtitle: Text(
-          s.restant == 1
-              ? 'Encore 1 voyage payé et le suivant sera gratuit.'
-              : 'Encore ${s.restant} voyages payés avant un voyage gratuit.',
-        ),
-      ),
+      ],
     );
   }
 }

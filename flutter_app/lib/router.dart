@@ -138,7 +138,9 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       ShellRoute(
         builder: (c, s, child) =>
-            AppShell(location: s.matchedLocation, child: child),
+            // Emplacement réel affiché : avec context.push, la route du shell garde l'ancienne adresse
+            // (ex. « / » alors que la vente de billet est ouverte) et le bouton « Nouveau » cachait « Suivant ».
+            AppShell(location: GoRouter.of(c).routerDelegate.currentConfiguration.uri.path, child: child),
         routes: [
           GoRoute(
             path: '/',

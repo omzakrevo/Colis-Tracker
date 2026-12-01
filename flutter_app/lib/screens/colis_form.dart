@@ -11,6 +11,7 @@ import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../core/format.dart';
+import '../core/horloge.dart';
 import '../core/imprimante.dart';
 import '../core/theme.dart';
 import '../data/models.dart';
@@ -44,7 +45,7 @@ class _ColisFormScreenState extends ConsumerState<ColisFormScreen> {
   final billet = TextEditingController();
   final notes = TextEditingController();
   int? depart, arrivee;
-  DateTime date = DateTime.now();
+  DateTime date = Horloge.maintenant();
   String? photo;
   bool _init = false;
 
@@ -227,7 +228,7 @@ class _ColisFormScreenState extends ConsumerState<ColisFormScreen> {
     }
     final lockDepart = me != null && !me.isAdmin && me.gareId != null;
     String nomGare(int? id) => gares.where((g) => g.id == id).firstOrNull?.nom ?? '';
-    final auj = DateTime.now();
+    final auj = Horloge.maintenant();
     bool memeJour(DateTime a, DateTime b) => a.year == b.year && a.month == b.month && a.day == b.day;
     void suivant() => _etapes.currentState?.suivant();
 
@@ -427,21 +428,14 @@ class _ColisFormScreenState extends ConsumerState<ColisFormScreen> {
       key: _keys[3],
       child: Column(
         children: [
-          Card(
-            color: Brand.orangeSoft,
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      '${expNom.text.trim()} → ${destNom.text.trim()}\n'
-                      '${nomGare(depart)} → ${nomGare(arrivee)} · ${nb.text} colis',
-                      style: const TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                  ),
-                ],
-              ),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(color: Brand.orangeSoft, borderRadius: BorderRadius.circular(12)),
+            child: Text(
+              '${expNom.text.trim()} → ${destNom.text.trim()}\n'
+              '${nomCourt(nomGare(arrivee))} · ${nb.text} colis',
+              style: const TextStyle(fontWeight: FontWeight.w700),
             ),
           ),
           const SizedBox(height: 12),
@@ -551,7 +545,7 @@ class _ColisFormScreenState extends ConsumerState<ColisFormScreen> {
     return FormEtapes(
       key: _etapes,
       titre: 'Nouveau colis',
-      etapes: const ['Expéditeur', 'Destinataire', 'Destination', 'Contenu', 'Prix'],
+      etapes: const ['Envoie', 'Reçoit', 'Trajet', 'Colis', 'Prix'],
       pages: [expediteur, destinataire, destination, contenu, tarif],
       verifier: _verifier,
       onTerminer: _toutEnregistrer,

@@ -97,9 +97,8 @@ class FormEtapesState extends State<FormEtapes> {
                       ),
                     ],
                   ),
-                const SizedBox(height: 6),
                 _Bandeau(etapes: widget.etapes, page: _page, onTap: allerA),
-                const SizedBox(height: 10),
+                const SizedBox(height: 6),
                 Expanded(
                   child: PageView(
                     controller: _pc,
@@ -108,12 +107,12 @@ class FormEtapesState extends State<FormEtapes> {
                   ),
                 ),
                 Padding(
-                  padding: const EdgeInsets.only(top: 8, bottom: 12),
+                  padding: const EdgeInsets.only(top: 6, bottom: 8),
                   child: Row(
                     children: [
                       if (_page > 0) ...[
                         SizedBox(
-                          height: 54,
+                          height: 50,
                           child: OutlinedButton(
                             onPressed: () => allerA(_page - 1),
                             child: const Icon(Icons.arrow_back_rounded),
@@ -123,7 +122,7 @@ class FormEtapesState extends State<FormEtapes> {
                       ],
                       Expanded(
                         child: SizedBox(
-                          height: 54,
+                          height: 50,
                           child: FilledButton.icon(
                             style: _derniere
                                 ? FilledButton.styleFrom(backgroundColor: const Color(0xFF16A34A))
@@ -200,15 +199,15 @@ class _Bandeau extends StatelessWidget {
                 children: [
                   AnimatedContainer(
                     duration: const Duration(milliseconds: 250),
-                    height: 5,
+                    height: 4,
                     decoration: BoxDecoration(
                       color: i <= page ? Brand.orange : Brand.line,
                       borderRadius: BorderRadius.circular(9),
                     ),
                   ),
-                  const SizedBox(height: 5),
+                  const SizedBox(height: 3),
                   Text(
-                    '${i + 1}. ${etapes[i]}',
+                    etapes[i],
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
@@ -251,13 +250,20 @@ class ChoixGare extends StatelessWidget {
     final l = gares.where((g) => g.id != exclure).toList();
     final avecPrix = prixDe == null ? l : l.where((g) => prixDe!(g.id) != null).toList();
     final autres = prixDe == null ? const <Gare>[] : l.where((g) => prixDe!(g.id) == null).toList();
+    // Nom raccourci, sauf si deux gares auraient alors le même nom (« Gare Banfora » et « Banfora »).
+    final doublons = <String>{};
+    final vus = <String>{};
+    for (final g in gares) {
+      if (!vus.add(nomCourt(g.nom).toLowerCase())) doublons.add(nomCourt(g.nom).toLowerCase());
+    }
+    String nom(Gare g) => doublons.contains(nomCourt(g.nom).toLowerCase()) ? g.nom : nomCourt(g.nom);
     Widget cases(List<Gare> x) => Wrap(
       spacing: 8,
       runSpacing: 8,
       children: [
         for (final g in x)
           _Case(
-            titre: g.nom,
+            titre: nom(g),
             sous: prixDe?.call(g.id),
             choisi: g.id == selection,
             onTap: () => onChoix(g.id),
@@ -310,8 +316,8 @@ class _Case extends StatelessWidget {
       borderRadius: BorderRadius.circular(14),
       onTap: onTap,
       child: Container(
-        constraints: const BoxConstraints(minWidth: 96, minHeight: 56),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        constraints: const BoxConstraints(minWidth: 84, minHeight: 48),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(14),
           border: Border.all(color: choisi ? Brand.orange : Brand.line, width: 1.5),
@@ -339,3 +345,6 @@ class _Case extends StatelessWidget {
     ),
   );
 }
+
+/// « Gare Bobo-Dioulasso » → « Bobo-Dioulasso » (cases plus courtes, plus lisibles).
+String nomCourt(String nom) => nom.replaceFirst(RegExp(r'^\s*gare\s+(de\s+|d\x27)?', caseSensitive: false), '');

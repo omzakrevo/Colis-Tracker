@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 
 import '../core/config.dart';
 import '../core/format.dart';
+import '../core/horloge.dart';
 import '../core/theme.dart';
 import '../data/models.dart';
 import '../data/providers.dart';
@@ -184,6 +185,21 @@ class AppShell extends ConsumerWidget {
         ValueListenableBuilder<bool>(
           valueListenable: Reseau.enLigne,
           builder: (_, enLigne, _) => SyncBanner(offline: offline || !enLigne),
+        ),
+        ValueListenableBuilder<Duration>(
+          valueListenable: Horloge.decalage,
+          builder: (_, d, _) => !Horloge.fausse
+              ? const SizedBox.shrink()
+              : Container(
+                  width: double.infinity,
+                  color: const Color(0xFFDC2626),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  child: Text(
+                    'Date/heure de l\'appareil fausse : il est ${dateHeureFr(Horloge.maintenant())}. '
+                    'Corrigez-la dans les Réglages (les billets utilisent l\'heure du serveur).',
+                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 12.5),
+                  ),
+                ),
         ),
         Expanded(child: child),
       ],
