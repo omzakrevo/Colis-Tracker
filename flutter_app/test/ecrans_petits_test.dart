@@ -26,6 +26,7 @@ Future<void> _ouvre(
   Widget ecran, {
   required Size taille,
   double clavier = 0,
+  Profil? profil,
 }) async {
   t.view.devicePixelRatio = 2;
   t.view.physicalSize = Size(taille.width * 2, taille.height * 2);
@@ -34,7 +35,7 @@ Future<void> _ouvre(
   await t.pumpWidget(
     ProviderScope(
       overrides: [
-        profilProvider.overrideWithValue(AsyncData(_profil)),
+        profilProvider.overrideWithValue(AsyncData(profil ?? _profil)),
         garesProvider.overrideWith((ref) async => _gares),
         trajetsProvider.overrideWith((ref) async => <Trajet>[]),
       ],
@@ -66,8 +67,8 @@ void main() {
             clavier: clavier,
           );
           expect(t.takeException(), isNull);
-          // Un champ est saisissable et le bouton « Continuer » reste affiché.
-          expect(find.text('Continuer'), findsOneWidget);
+          // Un champ est saisissable et le bouton « Suivant » reste affiché.
+          expect(find.text('Suivant'), findsOneWidget);
           final champs = find.byType(TextFormField);
           expect(champs, findsWidgets);
           await t.enterText(champs.first, 'Awa');
@@ -91,4 +92,21 @@ void main() {
       );
     }
   }
+
+  testWidgets('billet : on glisse d\'étape en étape jusqu\'à la destination', (t) async {
+    final guichet = Profil(id: 'u2', nom: 'Awa', username: 'awa', role: 'guichet', actif: true, gareId: 1);
+    await _ouvre(t, const BilletFormScreen(), taille: const Size(360, 640), profil: guichet);
+    final champs = find.byType(TextFormField);
+    await t.enterText(champs.at(0), '7000000');
+    await t.enterText(champs.at(1), 'Awa');
+    await t.tap(find.text('Suivant'));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 600));
+    expect(find.text('Où va le passager ?'), findsOneWidget);
+    await t.tap(find.text('Bobo'));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 600));
+    expect(find.text('Heure du départ'), findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
 }

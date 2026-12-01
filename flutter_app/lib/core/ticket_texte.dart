@@ -400,13 +400,14 @@ List<int> rapportDepartTexte(
   required DateTime le,
 }) => _doc(g, cols, (d) {
   final r = ResumeDepart.de(b);
-  d.entete(co, 'RAPPORT DE DEPART');
+  d.entete(co, 'BORDEREAU DE DEPART');
   d.champ('GARE', '${b['gare'] ?? ''}');
   d.champ('DATE', dateFr(DateTime.parse('${b['jour']}')));
   d.centre('DEPART');
   d.centre('${b['heure']}', taille: PosTextSize.size2);
   if ('${b['destinations'] ?? ''}'.isNotEmpty) d.champ('VERS', '${b['destinations']}');
   d.champ('CONVOYEUR', '${b['convoyeur'] ?? ''}'.isEmpty ? '-' : '${b['convoyeur']}');
+  d.champ('CHAUFFEUR', '${b['chauffeur'] ?? ''}'.isEmpty ? '-' : '${b['chauffeur']}');
   d.trait();
   d.champ('PASSAGERS ENREGISTRES', '${r.passagers}');
   d.champ('COLIS DANS LE CAR', '${r.colis}');
@@ -422,6 +423,8 @@ List<int> rapportDepartTexte(
   d.ligne('Signature chef de gare :');
   d.vide(2);
   d.ligne('Signature convoyeur :');
+  d.vide(2);
+  d.ligne('Signature chauffeur :');
   d.vide(2);
 });
 

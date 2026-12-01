@@ -1406,6 +1406,7 @@ class Repo {
     DateTime jour,
     String heure,
     String convoyeur,
+    String chauffeur,
   ) async {
     Reseau.exiger();
     return Map<String, dynamic>.from(
@@ -1416,6 +1417,7 @@ class Repo {
               'p_jour': _iso(jour),
               'p_heure': heure,
               'p_convoyeur': convoyeur,
+              'p_chauffeur': chauffeur,
             },
           )
           as Map,

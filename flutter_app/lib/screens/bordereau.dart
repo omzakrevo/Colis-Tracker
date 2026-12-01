@@ -255,7 +255,7 @@ class _Contenu extends ConsumerWidget {
           Padding(
             padding: const EdgeInsets.only(top: 4),
             child: Text(
-              'Convoyeur : ${b['convoyeur']}',
+              'Convoyeur : ${b['convoyeur']}${(b['chauffeur'] as String? ?? '').isEmpty ? '' : ' · Chauffeur : ${b['chauffeur']}'}',
               style: const TextStyle(fontWeight: FontWeight.w600, color: Brand.muted),
             ),
           ),
@@ -301,12 +301,13 @@ class _Contenu extends ConsumerWidget {
           spacing: 10,
           runSpacing: 10,
           children: [
-            FilledButton.icon(
-              style: FilledButton.styleFrom(backgroundColor: Brand.orange),
-              onPressed: () => _imprimerRapport(context, ref, b, onImprime),
-              icon: const Icon(Icons.print_rounded),
-              label: const Text('Imprimer le rapport du départ'),
-            ),
+            if (b['peut_delivrer'] != false)
+              FilledButton.icon(
+                style: FilledButton.styleFrom(backgroundColor: Brand.orange),
+                onPressed: () => _imprimerRapport(context, ref, b, onImprime),
+                icon: const Icon(Icons.print_rounded),
+                label: const Text('Délivrer le bordereau'),
+              ),
             FilledButton.icon(
               onPressed: () => context.push('/billets/verifier'),
               icon: const Icon(Icons.qr_code_scanner_rounded),
@@ -419,58 +420,47 @@ class _Section extends StatelessWidget {
   );
 }
 
-/// Rapport du départ : on demande le nom du convoyeur, on le note, puis on imprime le ticket de compte.
+/// Bordereau du départ : le chef de gare choisit (ou écrit) le convoyeur et le chauffeur, valide, et imprime.
 Future<void> _imprimerRapport(
   BuildContext context,
   WidgetRef ref,
   Map<String, dynamic> b,
   VoidCallback onImprime,
 ) async {
-  final noms = [for (final x in (b['convoyeurs'] as List? ?? const [])) '$x'];
-  var convoyeur = b['convoyeur'] as String? ?? '';
-  final nom = await showDialog<String>(
+  List<String> liste(String k) => [for (final x in (b[k] as List? ?? const [])) '$x'];
+  final conv = TextEditingController(text: b['convoyeur'] as String? ?? '');
+  final chauf = TextEditingController(text: b['chauffeur'] as String? ?? '');
+  final ok0 = await showDialog<bool>(
     context: context,
-    builder: (c) => AlertDialog(
-      title: const Text('Rapport du départ'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('${b['gare']} · ${b['heure']}', style: const TextStyle(fontWeight: FontWeight.w700)),
-          const SizedBox(height: 12),
-          Autocomplete<String>(
-            initialValue: TextEditingValue(text: convoyeur),
-            optionsBuilder: (v) => noms.where(
-              (n) => n.toLowerCase().contains(v.text.toLowerCase()),
-            ),
-            onSelected: (v) => convoyeur = v,
-            fieldViewBuilder: (c, ctl, focus, submit) => TextField(
-              controller: ctl,
-              focusNode: focus,
-              autofocus: true,
-              textCapitalization: TextCapitalization.words,
-              onChanged: (v) => convoyeur = v,
-              decoration: const InputDecoration(
-                labelText: 'Nom du convoyeur *',
-                prefixIcon: Icon(Icons.badge_rounded),
-              ),
-            ),
+    builder: (c) => StatefulBuilder(
+      builder: (c, setS) => AlertDialog(
+        title: const Text('Délivrer le bordereau'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('${b['gare']} · ${b['heure']}', style: const TextStyle(fontWeight: FontWeight.w700)),
+              const SizedBox(height: 14),
+              _ChoixPersonne(titre: 'Convoyeur', icone: Icons.badge_rounded, noms: liste('convoyeurs'), ctl: conv, setS: setS),
+              const SizedBox(height: 16),
+              _ChoixPersonne(titre: 'Chauffeur', icone: Icons.airline_seat_recline_normal_rounded, noms: liste('chauffeurs'), ctl: chauf, setS: setS),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c), child: const Text('Annuler')),
+          FilledButton.icon(
+            onPressed: conv.text.trim().isEmpty || chauf.text.trim().isEmpty ? null : () => Navigator.pop(c, true),
+            icon: const Icon(Icons.print_rounded),
+            label: const Text('Valider et imprimer'),
           ),
         ],
       ),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(c), child: const Text('Annuler')),
-        FilledButton.icon(
-          onPressed: () {
-            if (convoyeur.trim().isEmpty) return;
-            Navigator.pop(c, convoyeur.trim());
-          },
-          icon: const Icon(Icons.print_rounded),
-          label: const Text('Imprimer'),
-        ),
-      ],
     ),
   );
+  final nom = ok0 == true ? conv.text.trim() : null;
+  final chauffeur = chauf.text.trim();
   if (nom == null || !context.mounted) return;
   try {
     final me = ref.read(profilProvider).value;
@@ -479,6 +469,7 @@ Future<void> _imprimerRapport(
       DateTime.parse('${b['jour']}'),
       '${b['heure']}',
       nom,
+      chauffeur,
     );
     final co = await ref.read(settingsProvider.future);
     final le = DateTime.now();
@@ -528,6 +519,7 @@ Future<Uint8List> rapportDepartPdf(Map<String, dynamic> b, String par, DateTime 
           l('Date', dateFr(DateTime.parse('${b['jour']}'))),
           l('Départ', '${b['heure']}', t: 13),
           l('Convoyeur', '${b['convoyeur'] ?? ''}'.isEmpty ? '-' : '${b['convoyeur']}'),
+          l('Chauffeur', '${b['chauffeur'] ?? ''}'.isEmpty ? '-' : '${b['chauffeur']}'),
           pw.Divider(),
           l('Passagers enregistrés', '${r.passagers}', t: 12),
           l('Colis dans le car', '${r.colis}', t: 12),
@@ -543,6 +535,8 @@ Future<Uint8List> rapportDepartPdf(Map<String, dynamic> b, String par, DateTime 
           pw.Text('Signature chef de gare :', style: const pw.TextStyle(fontSize: 9)),
           pw.SizedBox(height: 22),
           pw.Text('Signature convoyeur :', style: const pw.TextStyle(fontSize: 9)),
+          pw.SizedBox(height: 22),
+          pw.Text('Signature chauffeur :', style: const pw.TextStyle(fontSize: 9)),
           pw.SizedBox(height: 22),
         ],
       ),
@@ -579,7 +573,10 @@ Future<Uint8List> bordereauPdf(Map<String, dynamic> b) async {
         pw.SizedBox(height: 4),
         pw.Text(pdfTexte('${b['gare']} - ${b['jour']} - ${b['heure']}${(b['destinations'] as String? ?? '').isEmpty ? '' : ' - vers ${b['destinations']}'}')),
         if ((b['convoyeur'] as String? ?? '').isNotEmpty)
-          pw.Text(pdfTexte('Convoyeur : ${b['convoyeur']}'), style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
+          pw.Text(
+            pdfTexte('Convoyeur : ${b['convoyeur']}${(b['chauffeur'] as String? ?? '').isEmpty ? '' : '   Chauffeur : ${b['chauffeur']}'}'),
+            style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
+          ),
         pw.Text(pdfTexte(
           'Total billets : ${fcfa(pass.fold<double>(0, (s, p) => s + ((p['prix'] as num?)?.toDouble() ?? 0)))}'
           '   Orange Money : ${fcfa(pass.where((p) => p['mode_paiement'] == 'orange_money').fold<double>(0, (s, p) => s + ((p['prix'] as num?)?.toDouble() ?? 0)))}'
@@ -637,4 +634,47 @@ Future<Uint8List> bordereauPdf(Map<String, dynamic> b) async {
     ),
   );
   return doc.save();
+}
+
+/// Choix d'une personne : noms connus à toucher, ou nom écrit à la main.
+class _ChoixPersonne extends StatelessWidget {
+  const _ChoixPersonne({required this.titre, required this.icone, required this.noms, required this.ctl, required this.setS});
+  final String titre;
+  final IconData icone;
+  final List<String> noms;
+  final TextEditingController ctl;
+  final StateSetter setS;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(titre, style: const TextStyle(fontWeight: FontWeight.w800)),
+      if (noms.isNotEmpty) ...[
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            for (final n in noms)
+              ChoiceChip(
+                label: Text(n),
+                selected: ctl.text.trim() == n,
+                onSelected: (_) => setS(() => ctl.text = n),
+              ),
+          ],
+        ),
+      ],
+      const SizedBox(height: 8),
+      TextField(
+        controller: ctl,
+        textCapitalization: TextCapitalization.words,
+        onChanged: (_) => setS(() {}),
+        decoration: InputDecoration(
+          labelText: noms.isEmpty ? 'Nom du ${titre.toLowerCase()} *' : 'Ou écrire le nom',
+          prefixIcon: Icon(icone),
+        ),
+      ),
+    ],
+  );
 }
