@@ -5,6 +5,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'core/config.dart';
+import 'core/jeton_client.dart';
 import 'core/theme.dart';
 import 'data/reseau.dart';
 import 'router.dart';
@@ -16,6 +17,7 @@ Future<void> main() async {
     await Supabase.initialize(
       url: AppConfig.supabaseUrl,
       publishableKey: AppConfig.supabaseAnonKey,
+      httpClient: ClientJeton(),
     );
   }
   Reseau.demarrer();
