@@ -27,7 +27,7 @@ class BilletFormScreen extends ConsumerStatefulWidget {
 }
 
 class _BilletFormScreenState extends ConsumerState<BilletFormScreen> {
-  final _forms = List.generate(4, (_) => GlobalKey<FormState>());
+  final _forms = List.generate(2, (_) => GlobalKey<FormState>());
   final _etapes = GlobalKey<FormEtapesState>();
   final nom = TextEditingController();
   final tel = TextEditingController();
@@ -40,11 +40,17 @@ class _BilletFormScreenState extends ConsumerState<BilletFormScreen> {
   double? get _prixSaisi => double.tryParse(prix.text.replaceAll(',', '.'));
   double? get _recuSaisi => double.tryParse(recu.text.replaceAll(',', '.'));
 
-  /// Monnaie à rendre au client (0 si rien n'est noté ou si le reçu ne dépasse pas le prix).
+  /// Nombre de places achetées d'un coup par le même client (un billet par place).
+  int _nb = 1;
+
+  /// Total à payer (prix d'une place × nombre de places).
+  double get _total => _gratuit ? 0 : (_prixSaisi ?? 0) * _nb;
+
+  /// Monnaie à rendre au client (0 si rien n'est noté ou si le reçu ne dépasse pas le total).
   double get _aRendre {
-    final r = _recuSaisi, p = _prixSaisi;
-    if (r == null || p == null || r <= p) return 0;
-    return r - p;
+    final r = _recuSaisi;
+    if (r == null || r <= _total) return 0;
+    return r - _total;
   }
   final heure = TextEditingController();
   final siege = TextEditingController();
@@ -233,41 +239,50 @@ class _BilletFormScreenState extends ConsumerState<BilletFormScreen> {
     if (!_toutVerifier()) return;
     final me = ref.read(profilProvider).value;
     setState(() => _saving = true);
+    final nb = _gratuit ? 1 : _nb;
+    final faits = <Ticket>[];
     try {
-      final t = await Repo.creerTicket(
-        {
-          'client_nom': nom.text.trim(),
-          'client_telephone': tel.text.trim(),
-          'gare_depart_id': depart,
-          'gare_arrivee_id': arrivee,
-          'date_voyage':
-              '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}',
-          'heure_depart': heure.text.trim().isEmpty ? null : heure.text.trim(),
-          'siege': siege.text.trim().isEmpty ? null : siege.text.trim(),
-          'prix': _gratuit ? 0 : double.parse(prix.text.replaceAll(',', '.')),
-          if (_gratuit) 'gratuit': true,
-          if (!_gratuit && _modePaiement != 'especes')
-            'mode_paiement': _modePaiement,
-          if (!_gratuit && _modePaiement == 'especes' && _recuSaisi != null)
-            'montant_recu': _recuSaisi,
-          if (!_gratuit &&
-              _modePaiement == 'especes' &&
-              _monnaieDue &&
-              _aRendre > 0)
-            'monnaie_due': _aRendre,
-        },
-        vendeurNom: me?.nom,
-        siegeSecours: _places?.suivante,
-      );
+      for (var i = 0; i < nb; i++) {
+        if (i > 0) await _actualiserPlaces(); // place suivante pour le billet suivant
+        final premier = i == 0;
+        final prixPlace = _gratuit ? 0.0 : _prixSaisi!;
+        final t = await Repo.creerTicket(
+          {
+            'client_nom': nom.text.trim(),
+            'client_telephone': tel.text.trim(),
+            'gare_depart_id': depart,
+            'gare_arrivee_id': arrivee,
+            'date_voyage': dateIso(date),
+            'heure_depart': heure.text.trim().isEmpty ? null : heure.text.trim(),
+            'siege': premier && siege.text.trim().isNotEmpty ? siege.text.trim() : null,
+            'prix': prixPlace,
+            if (_gratuit) 'gratuit': true,
+            if (!_gratuit && _modePaiement != 'especes') 'mode_paiement': _modePaiement,
+            // L'argent reçu et la monnaie sont notés sur le premier billet (le reste couvre les autres places).
+            if (premier && !_gratuit && _modePaiement == 'especes' && _recuSaisi != null)
+              'montant_recu': _recuSaisi! - prixPlace * (nb - 1),
+            if (premier && !_gratuit && _modePaiement == 'especes' && _monnaieDue && _aRendre > 0)
+              'monnaie_due': _aRendre,
+          },
+          vendeurNom: me?.nom,
+          siegeSecours: _places?.suivante,
+        );
+        faits.add(t);
+      }
       ref.read(tickProvider.notifier).bump();
       if (!mounted) return;
+      final enAttente = faits.any((t) => t.enAttente);
       toast(
         context,
-        t.enAttente
-            ? 'Billet ${t.numero} enregistré hors ligne — il sera envoyé dès le retour d\'internet'
-            : 'Billet ${t.numero} enregistré !',
+        faits.length == 1
+            ? (enAttente
+                  ? 'Billet ${faits.first.numero} enregistré hors ligne — il sera envoyé dès le retour d\'internet'
+                  : 'Billet ${faits.first.numero} enregistré !')
+            : '${faits.length} billets enregistrés${enAttente ? ' (hors ligne)' : ''} !',
       );
-      await _imprimerApresCreation(t);
+      for (final t in faits) {
+        await _imprimerApresCreation(t);
+      }
       // On reste sur la vente : même trajet, nouveau client, pour enchaîner les billets.
       if (mounted) {
         nom.clear();
@@ -275,9 +290,10 @@ class _BilletFormScreenState extends ConsumerState<BilletFormScreen> {
         siege.clear();
         recu.clear();
         _monnaieDue = false;
+        _nb = 1;
         final p = prix.text, h = heure.text, etaitGratuit = _gratuit;
         _forms[0].currentState?.reset(); // efface aussi les messages d'erreur
-        _forms[3].currentState?.reset();
+        _forms[1].currentState?.reset();
         prix.text = p;
         heure.text = h;
         _prixManuel = false;
@@ -288,11 +304,16 @@ class _BilletFormScreenState extends ConsumerState<BilletFormScreen> {
         if (etaitGratuit && _trajet == null) prix.clear();
         setState(() {});
         _actualiserPlaces();
-        // Retour à l'étape « Passager » : destination, heure et prix restent prêts pour le suivant.
         _etapes.currentState?.allerA(0);
       }
     } catch (e) {
-      if (mounted) toast(context, errMsg(e), error: true);
+      if (mounted) {
+        toast(
+          context,
+          faits.isEmpty ? errMsg(e) : '${faits.length} billet(s) enregistré(s), puis erreur : ${errMsg(e)}',
+          error: true,
+        );
+      }
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -370,38 +391,33 @@ class _BilletFormScreenState extends ConsumerState<BilletFormScreen> {
     }
   }
 
-  /// Vérifie une étape ; affiche ce qui manque.
+  /// Étape 0 « Voyage » (trajet, heure, passager, places) ; étape 1 « Paiement ».
   bool _verifier(int i) {
-    switch (i) {
-      case 0:
-        return (_forms[0].currentState?.validate() ?? true) &&
-            nom.text.trim().isNotEmpty &&
-            tel.text.trim().isNotEmpty;
-      case 1:
-        String? err;
-        if (depart == null) {
-          err = 'Choisissez la gare de départ';
-        } else if (arrivee == null) {
-          err = 'Touchez la destination du passager';
-        } else if (arrivee == depart) {
-          err = 'La destination doit différer du départ';
-        }
-        if (err != null) toast(context, err, error: true);
-        return err == null;
-      case 2:
-        if (_places?.plein ?? false) {
-          toast(context, 'Trajet plein : choisissez une autre heure ou une autre date.', error: true);
-          return false;
-        }
-        return true;
-      default:
-        return (_forms[3].currentState?.validate() ?? true) && _prixSaisi != null;
+    if (i == 0) {
+      String? err;
+      if (depart == null) {
+        err = 'Choisissez la gare de départ';
+      } else if (arrivee == null) {
+        err = 'Touchez la destination du passager';
+      } else if (arrivee == depart) {
+        err = 'La destination doit différer du départ';
+      } else if (_places?.plein ?? false) {
+        err = 'Trajet plein : choisissez une autre heure ou une autre date.';
+      } else if (_places != null && _nb > _places!.libres) {
+        err = 'Il ne reste que ${_places!.libres} place(s) sur ce départ.';
+      }
+      if (err != null) {
+        toast(context, err, error: true);
+        return false;
+      }
+      return (_forms[0].currentState?.validate() ?? true) && nom.text.trim().isNotEmpty && tel.text.trim().isNotEmpty;
     }
+    return (_forms[1].currentState?.validate() ?? true) && _prixSaisi != null;
   }
 
   /// Avant d'enregistrer : la première étape incomplète est rouverte.
   bool _toutVerifier() {
-    for (var i = 0; i < 4; i++) {
+    for (var i = 0; i < 2; i++) {
       if (!_verifier(i)) {
         _etapes.currentState?.allerA(i);
         return false;
@@ -429,18 +445,127 @@ class _BilletFormScreenState extends ConsumerState<BilletFormScreen> {
     final auj = Horloge.maintenant();
     final demain = auj.add(const Duration(days: 1));
     bool memeJour(DateTime a, DateTime b) => a.year == b.year && a.month == b.month && a.day == b.day;
+    final autreDate = !memeJour(date, auj) && !memeJour(date, demain);
+    final horaires = _trajet?.horaires ?? const <String>[];
 
-    final passager = Form(
+    // ── Étape 1 : le voyage, sur un seul écran ──
+    final voyage = Form(
       key: _forms[0],
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const SizedBox(height: 4),
+          if (lockDepart)
+            Text('Départ : ${nomGare(depart)}', style: const TextStyle(color: Brand.muted, fontWeight: FontWeight.w700))
+          else
+            DropdownButtonFormField<int>(
+              key: ValueKey('d$depart'),
+              initialValue: depart,
+              decoration: const InputDecoration(labelText: 'Gare de départ *'),
+              items: [for (final g in gares) DropdownMenuItem(value: g.id, child: Text(g.nom))],
+              onChanged: (v) => setState(() {
+                depart = v;
+                _appliquerTrajet();
+                _actualiserPlaces();
+              }),
+            ),
+          const Etiquette('Destination'),
+          ChoixGare(
+            gares: gares,
+            selection: arrivee,
+            exclure: depart,
+            prixDe: (id) {
+              final t = trajets.where((t) => t.gareDepartId == depart && t.gareArriveeId == id).firstOrNull;
+              return t == null ? null : fcfa(t.prix);
+            },
+            onChoix: (id) {
+              setState(() {
+                if (arrivee != id) {
+                  arrivee = id;
+                  _prixManuel = false;
+                  final h = _trajet?.horaires ?? const <String>[];
+                  if (h.isNotEmpty && !h.contains(heure.text)) heure.clear();
+                }
+                _appliquerTrajet();
+              });
+              _actualiserPlaces();
+            },
+          ),
+          const Etiquette('Date du voyage'),
+          RangeeChoix(
+            children: [
+              CaseChoix(titre: 'Aujourd\'hui', choisi: memeJour(date, auj), onTap: () => _choisirDate(auj)),
+              CaseChoix(titre: 'Demain', choisi: memeJour(date, demain), onTap: () => _choisirDate(demain)),
+              CaseChoix(
+                titre: autreDate ? dateFr(date) : 'Autre…',
+                choisi: autreDate,
+                onTap: () async {
+                  final d = await showDatePicker(
+                    context: context,
+                    initialDate: date,
+                    firstDate: auj.subtract(const Duration(days: 1)),
+                    lastDate: auj.add(const Duration(days: 365)),
+                  );
+                  if (d != null) _choisirDate(d);
+                },
+              ),
+            ],
+          ),
+          const Etiquette('Heure de départ'),
+          if (horaires.isNotEmpty)
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final h in horaires)
+                  CaseChoix(titre: h, choisi: heure.text == h, onTap: () => setState(() => heure.text = h)),
+              ],
+            )
+          else
+            TextFormField(
+              controller: heure,
+              decoration: const InputDecoration(labelText: 'Heure', hintText: '08:00'),
+            ),
+          if (_places != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: InkWell(
+                onTap: _choisirPlace,
+                borderRadius: BorderRadius.circular(10),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Row(
+                    children: [
+                      Icon(
+                        _places!.plein ? Icons.block_rounded : Icons.event_seat_rounded,
+                        size: 18,
+                        color: _places!.plein ? const Color(0xFFDC2626) : const Color(0xFF16A34A),
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          _places!.plein
+                              ? 'Départ plein (${_places!.capacite} places)'
+                              : '${_places!.libres} place${_places!.libres > 1 ? 's' : ''} libre${_places!.libres > 1 ? 's' : ''}'
+                                    ' · place ${siege.text.isNotEmpty ? siege.text : 'auto (n° ${_places!.suivante ?? '-'})'}',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 13,
+                            color: _places!.plein ? const Color(0xFFDC2626) : const Color(0xFF15803D),
+                          ),
+                        ),
+                      ),
+                      if (!_places!.plein)
+                        const Text('Choisir', style: TextStyle(color: Brand.orange, fontWeight: FontWeight.w800)),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          const Etiquette('Informations du passager'),
           ClientFields(
             nom: nom,
             telephone: tel,
             validator: _req,
-            onTermine: () => _etapes.currentState?.suivant(),
             onPick: (c) => setState(() {
               if (!lockDepart && depart == null) depart = c.dernierDepartId;
               arrivee ??= c.dernierArriveeId;
@@ -457,6 +582,7 @@ class _BilletFormScreenState extends ConsumerState<BilletFormScreen> {
                 _gratuit = v;
                 if (v) {
                   prix.text = '0';
+                  _nb = 1;
                 } else {
                   _prixManuel = false;
                   _appliquerTrajet();
@@ -464,170 +590,26 @@ class _BilletFormScreenState extends ConsumerState<BilletFormScreen> {
               }),
             ),
           ],
+          if (!_gratuit)
+            Compteur(
+              libelle: 'Nombre de places',
+              valeur: _nb,
+              max: (_places?.libres ?? 50).clamp(1, 50),
+              onChanged: (v) => setState(() => _nb = v),
+            ),
+          TotalBox(
+            libelle: 'Total à payer',
+            montant: _gratuit ? 'Gratuit' : fcfa(_total),
+            detail: _nb > 1 ? '$_nb places × ${fcfa(_prixSaisi ?? 0)}' : null,
+          ),
         ],
       ),
     );
 
-    final destination = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (lockDepart)
-          Text('Départ : ${nomGare(depart)}', style: const TextStyle(color: Brand.muted, fontWeight: FontWeight.w700))
-        else
-          DropdownButtonFormField<int>(
-            key: ValueKey('d$depart'),
-            initialValue: depart,
-            decoration: const InputDecoration(labelText: 'Gare de départ *'),
-            items: [for (final g in gares) DropdownMenuItem(value: g.id, child: Text(g.nom))],
-            onChanged: (v) => setState(() {
-              depart = v;
-              _appliquerTrajet();
-              _actualiserPlaces();
-            }),
-          ),
-        const SizedBox(height: 12),
-        ChoixGare(
-          gares: gares,
-          selection: arrivee,
-          exclure: depart,
-          prixDe: (id) {
-            final t = trajets.where((t) => t.gareDepartId == depart && t.gareArriveeId == id).firstOrNull;
-            return t == null ? null : fcfa(t.prix);
-          },
-          onChoix: (id) {
-            setState(() {
-              if (arrivee != id) {
-                arrivee = id;
-                _prixManuel = false;
-                // L'heure de l'ancien trajet ne vaut peut-être plus pour celui-ci.
-                final h = _trajet?.horaires ?? const <String>[];
-                if (h.isNotEmpty && !h.contains(heure.text)) heure.clear();
-              }
-              _appliquerTrajet();
-            });
-            _actualiserPlaces();
-            _etapes.currentState?.suivant();
-          },
-        ),
-      ],
-    );
-
-    final horaires = _trajet?.horaires ?? const <String>[];
-    final autreDate = !memeJour(date, auj) && !memeJour(date, demain);
-    final voyage = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(
-          'Vers ${nomCourt(nomGare(arrivee))}',
-          style: const TextStyle(color: Brand.muted, fontWeight: FontWeight.w700),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
-        const Etiquette('Jour'),
-        RangeeChoix(
-          children: [
-            CaseChoix(titre: 'Aujourd\'hui', choisi: memeJour(date, auj), onTap: () => _choisirDate(auj)),
-            CaseChoix(titre: 'Demain', choisi: memeJour(date, demain), onTap: () => _choisirDate(demain)),
-            CaseChoix(
-              titre: autreDate ? dateFr(date) : 'Autre…',
-              choisi: autreDate,
-              onTap: () async {
-                final d = await showDatePicker(
-                  context: context,
-                  initialDate: date,
-                  firstDate: auj.subtract(const Duration(days: 1)),
-                  lastDate: auj.add(const Duration(days: 365)),
-                );
-                if (d != null) _choisirDate(d);
-              },
-            ),
-          ],
-        ),
-        const Etiquette('Heure'),
-        if (horaires.isNotEmpty)
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final h in horaires)
-                CaseChoix(
-                  titre: h,
-                  choisi: heure.text == h,
-                  onTap: () {
-                    setState(() => heure.text = h);
-                    _etapes.currentState?.suivant();
-                  },
-                ),
-            ],
-          ),
-        const SizedBox(height: 12),
-        Row(
-          children: [
-            Expanded(
-              child: TextFormField(
-                controller: heure,
-                textInputAction: TextInputAction.done,
-                onFieldSubmitted: (_) => _etapes.currentState?.suivant(),
-                decoration: InputDecoration(
-                  labelText: horaires.isEmpty ? 'Heure' : 'Autre heure',
-                  hintText: '08:00',
-                ),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: InkWell(
-                borderRadius: BorderRadius.circular(14),
-                onTap: _places == null ? null : _choisirPlace,
-                child: InputDecorator(
-                  decoration: InputDecoration(
-                    labelText: 'Place',
-                    suffixIcon: siege.text.isEmpty
-                        ? const Icon(Icons.event_seat_rounded)
-                        : IconButton(
-                            tooltip: 'Place automatique',
-                            icon: const Icon(Icons.close_rounded),
-                            onPressed: () => setState(() => siege.clear()),
-                          ),
-                  ),
-                  child: Text(
-                    siege.text.isNotEmpty
-                        ? 'N° ${siege.text}'
-                        : (_places?.suivante != null ? 'Auto : n° ${_places!.suivante}' : 'Automatique'),
-                    style: const TextStyle(fontWeight: FontWeight.w800),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-        if (_places != null) ...[
-          const SizedBox(height: 10),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-            decoration: BoxDecoration(
-              color: (_places!.plein ? const Color(0xFFDC2626) : const Color(0xFF16A34A)).withValues(alpha: .1),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Text(
-              _places!.plein
-                  ? 'TRAJET PLEIN : les ${_places!.capacite} places sont attribuées.'
-                  : '${_places!.libres} place${_places!.libres > 1 ? 's' : ''} libre${_places!.libres > 1 ? 's' : ''} sur ${_places!.capacite}',
-              style: TextStyle(
-                fontWeight: FontWeight.w800,
-                fontSize: 13,
-                color: _places!.plein ? const Color(0xFFDC2626) : const Color(0xFF15803D),
-              ),
-            ),
-          ),
-        ],
-      ],
-    );
-
-    final p = _prixSaisi ?? 0;
-    final billets = [1000, 2000, 5000, 10000].where((b) => b > p && p > 0).take(3).toList();
+    // ── Étape 2 : le paiement ──
+    final billets = [1000, 2000, 5000, 10000, 20000].where((b) => b > _total && _total > 0).take(3).toList();
     final paiement = Form(
-      key: _forms[3],
+      key: _forms[1],
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -637,7 +619,7 @@ class _BilletFormScreenState extends ConsumerState<BilletFormScreen> {
             child: Text(
               '${nom.text.trim().isEmpty ? 'Passager ?' : nom.text.trim()} → ${nomCourt(nomGare(arrivee))}\n'
               '${dateFr(date)}${heure.text.trim().isEmpty ? '' : ' · ${heure.text.trim()}'}'
-              ' · place ${siege.text.isNotEmpty ? siege.text : (_places?.suivante?.toString() ?? 'auto')}',
+              '${_nb > 1 ? ' · $_nb places' : ''}',
               style: const TextStyle(fontWeight: FontWeight.w700),
             ),
           ),
@@ -648,9 +630,9 @@ class _BilletFormScreenState extends ConsumerState<BilletFormScreen> {
             onChanged: (_) => setState(() => _prixManuel = true),
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))],
-            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
+            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
             decoration: InputDecoration(
-              labelText: 'Prix (FCFA) *',
+              labelText: _nb > 1 ? 'Prix d\'une place (FCFA) *' : 'Prix (FCFA) *',
               helperText: _trajet == null || _trajet!.prix == _prixSaisi ? null : 'Prix du trajet : ${fcfa(_trajet!.prix)}',
             ),
             validator: (v) {
@@ -694,9 +676,9 @@ class _BilletFormScreenState extends ConsumerState<BilletFormScreen> {
               ),
               validator: (v) {
                 if ((v ?? '').trim().isEmpty) return null;
-                final r = _recuSaisi, pr = _prixSaisi;
+                final r = _recuSaisi;
                 if (r == null) return 'Montant invalide';
-                if (pr != null && r < pr) return 'Inférieur au prix du billet';
+                if (r < _total) return 'Inférieur au total à payer';
                 return null;
               },
             ),
@@ -732,19 +714,23 @@ class _BilletFormScreenState extends ConsumerState<BilletFormScreen> {
               ),
             ],
           ],
+          TotalBox(libelle: 'Total à payer', montant: _gratuit ? 'Gratuit' : fcfa(_total)),
         ],
       ),
     );
 
     return FormEtapes(
       key: _etapes,
-      titre: 'Vendre un billet',
-      etapes: const ['Client', 'Trajet', 'Heure', 'Payer'],
-      questions: const ['Qui voyage ?', 'Où va-t-il ?', 'Quand part-il ?', 'Paiement'],
-      pages: [passager, destination, voyage, paiement],
+      titre: 'Nouveau ticket',
+      etapes: const ['Voyage', 'Paiement'],
+      questions: const ['Nouveau ticket', 'Paiement'],
+      pages: [voyage, paiement],
       verifier: _verifier,
       onTerminer: _enregistrer,
-      libelleFin: (_places?.plein ?? false) ? 'Trajet plein' : 'Enregistrer le billet',
+      libelleSuivant: 'Passer au paiement',
+      libelleFin: (_places?.plein ?? false)
+          ? 'Trajet plein'
+          : (_nb > 1 && !_gratuit ? 'Enregistrer les $_nb billets' : 'Enregistrer le billet'),
       enCours: _saving,
       finBloque: _places?.plein ?? false,
     );

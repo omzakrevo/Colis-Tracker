@@ -17,6 +17,7 @@ class FormEtapes extends StatefulWidget {
     required this.verifier,
     required this.onTerminer,
     required this.libelleFin,
+    this.libelleSuivant = 'Suivant',
     this.enCours = false,
     this.finBloque = false,
     this.onRetour,
@@ -34,7 +35,7 @@ class FormEtapes extends StatefulWidget {
   /// Vérifie l'étape [i] (affiche ses erreurs) ; false = on reste dessus.
   final bool Function(int i) verifier;
   final VoidCallback onTerminer;
-  final String libelleFin;
+  final String libelleFin, libelleSuivant;
   final bool enCours, finBloque;
   final VoidCallback? onRetour;
 
@@ -88,18 +89,10 @@ class FormEtapesState extends State<FormEtapes> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (!compact)
-                  Row(
-                    children: [
-                      if (widget.onRetour != null)
-                        IconButton(onPressed: widget.onRetour, icon: const Icon(Icons.arrow_back_rounded)),
-                      Expanded(
-                        child: Text(
-                          widget.titre,
-                          style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900),
-                        ),
-                      ),
-                    ],
+                if (!compact && widget.onRetour != null)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: IconButton(onPressed: widget.onRetour, icon: const Icon(Icons.arrow_back_rounded)),
                   ),
                 _Bandeau(etapes: widget.etapes, page: _page, onTap: allerA),
                 const SizedBox(height: 6),
@@ -142,9 +135,14 @@ class FormEtapesState extends State<FormEtapes> {
                                     child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white),
                                   )
                                 : Icon(_derniere ? Icons.check_rounded : Icons.arrow_forward_rounded),
-                            label: Text(
-                              _derniere ? widget.libelleFin : 'Suivant',
-                              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+                            // Réduit le texte au lieu de déborder sur les petits écrans (POS 320 px).
+                            label: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                _derniere ? widget.libelleFin : widget.libelleSuivant,
+                                maxLines: 1,
+                                style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+                              ),
                             ),
                           ),
                         ),
@@ -418,3 +416,70 @@ class _Case extends StatelessWidget {
 
 /// « Gare Bobo-Dioulasso » → « Bobo-Dioulasso » (cases plus courtes, plus lisibles).
 String nomCourt(String nom) => nom.replaceFirst(RegExp(r'^\s*gare\s+(de\s+|d\x27)?', caseSensitive: false), '');
+
+/// Compteur « −  1  + » (nombre de places, quantité de colis).
+class Compteur extends StatelessWidget {
+  const Compteur({super.key, required this.libelle, required this.valeur, required this.onChanged, this.min = 1, this.max = 50});
+  final String libelle;
+  final int valeur, min, max;
+  final ValueChanged<int> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget bouton(IconData i, int? v) => SizedBox(
+      width: 44,
+      height: 44,
+      child: OutlinedButton(
+        style: OutlinedButton.styleFrom(padding: EdgeInsets.zero, shape: const CircleBorder()),
+        onPressed: v == null ? null : () => onChanged(v),
+        child: Icon(i, size: 20),
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Row(
+        children: [
+          Expanded(child: Text(libelle, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16))),
+          bouton(Icons.remove_rounded, valeur > min ? valeur - 1 : null),
+          SizedBox(
+            width: 40,
+            child: Text('$valeur', textAlign: TextAlign.center, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+          ),
+          bouton(Icons.add_rounded, valeur < max ? valeur + 1 : null),
+        ],
+      ),
+    );
+  }
+}
+
+/// Encadré du total à payer.
+class TotalBox extends StatelessWidget {
+  const TotalBox({super.key, required this.libelle, required this.montant, this.detail});
+  final String libelle, montant;
+  final String? detail;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    margin: const EdgeInsets.only(top: 14),
+    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+    decoration: BoxDecoration(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(16),
+      border: Border.all(color: Brand.line),
+    ),
+    child: Row(
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(libelle, style: const TextStyle(fontWeight: FontWeight.w700, color: Brand.muted)),
+              if (detail != null) Text(detail!, style: const TextStyle(fontSize: 12, color: Brand.muted)),
+            ],
+          ),
+        ),
+        Text(montant, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: Brand.ink)),
+      ],
+    ),
+  );
+}

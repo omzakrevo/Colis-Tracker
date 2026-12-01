@@ -67,8 +67,8 @@ void main() {
             clavier: clavier,
           );
           expect(t.takeException(), isNull);
-          // Un champ est saisissable et le bouton « Suivant » reste affiché.
-          expect(find.text('Suivant'), findsOneWidget);
+          // Un champ est saisissable et le bouton du bas reste affiché.
+          expect(find.text('Continuer vers le paiement'), findsOneWidget);
           final champs = find.byType(TextFormField);
           expect(champs, findsWidgets);
           await t.enterText(champs.first, 'Awa');
@@ -93,20 +93,23 @@ void main() {
     }
   }
 
-  testWidgets('billet : on glisse d\'étape en étape jusqu\'à la destination', (t) async {
+  testWidgets('billet : voyage sur un écran puis paiement', (t) async {
     final guichet = Profil(id: 'u2', nom: 'Awa', username: 'awa', role: 'guichet', actif: true, gareId: 1);
     await _ouvre(t, const BilletFormScreen(), taille: const Size(360, 640), profil: guichet);
-    final champs = find.byType(TextFormField);
-    await t.enterText(champs.at(0), '7000000');
-    await t.enterText(champs.at(1), 'Awa');
-    await t.tap(find.text('Suivant'));
-    await t.pump();
-    await t.pump(const Duration(milliseconds: 600));
-    expect(find.text('Où va-t-il ?'), findsOneWidget);
+    expect(find.text('Nouveau ticket'), findsOneWidget);
     await t.tap(find.text('Bobo'));
     await t.pump();
+    final telephone = find.widgetWithText(TextFormField, 'Téléphone *');
+    await t.ensureVisible(telephone);
+    await t.enterText(telephone, '7000000');
+    final nomComplet = find.widgetWithText(TextFormField, 'Nom complet *');
+    await t.ensureVisible(nomComplet);
+    await t.enterText(nomComplet, 'Awa');
+    await t.pump();
+    await t.tap(find.text('Passer au paiement'));
+    await t.pump();
     await t.pump(const Duration(milliseconds: 600));
-    expect(find.text('Quand part-il ?'), findsOneWidget);
+    expect(find.text('MODE DE PAIEMENT'), findsOneWidget);
     expect(t.takeException(), isNull);
   });
 }

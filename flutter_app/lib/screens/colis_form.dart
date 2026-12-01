@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import '../widgets/scan_numero.dart';
 
 import 'package:flutter/services.dart';
-import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
@@ -31,7 +30,13 @@ class ColisFormScreen extends ConsumerStatefulWidget {
 }
 
 class _ColisFormScreenState extends ConsumerState<ColisFormScreen> {
-  final _keys = List.generate(4, (_) => GlobalKey<FormState>());
+  final _keys = List.generate(2, (_) => GlobalKey<FormState>());
+  // Type de colis (rempli comme description si rien n'est écrit), fragile, quantité.
+  String? _type;
+  bool _fragile = false;
+  int _qte = 1;
+  double? get _prixUnitaire => double.tryParse(prix.text.replaceAll(',', '.'));
+  double get _total => (_prixUnitaire ?? 0) * _qte;
   final _etapes = GlobalKey<FormEtapesState>();
   bool _saving = false;
 
@@ -96,8 +101,8 @@ class _ColisFormScreenState extends ConsumerState<ColisFormScreen> {
         'destinataire_telephone': destTel.text.trim(),
         'gare_depart_id': depart,
         'gare_arrivee_id': arrivee,
-        'description': description.text.trim(),
-        'nombre': int.parse(nb.text),
+        'description': description.text.trim().isNotEmpty ? description.text.trim() : (_type ?? 'Colis'),
+        'nombre': _qte,
         'poids': poids.text.trim().isEmpty
             ? null
             : double.parse(poids.text.replaceAll(',', '.')),
@@ -107,12 +112,14 @@ class _ColisFormScreenState extends ConsumerState<ColisFormScreen> {
         // N'est envoyé que s'il est renseigné : le serveur sans la migration 24 ne connaît pas cette colonne.
         if (billet.text.trim().isNotEmpty)
           'billet_numero': billet.text.trim().toUpperCase(),
-        'prix': double.parse(prix.text.replaceAll(',', '.')),
+        'prix': _total,
         // Envoyé seulement s'il n'est pas « espèces » (valeur par défaut du serveur).
         if (modePaiement != 'especes') 'mode_paiement': modePaiement,
         'date_envoi': dateIso(date),
         'photo': photo,
-        'notes': notes.text.trim().isEmpty ? null : notes.text.trim(),
+        'notes': _fragile
+            ? 'FRAGILE${notes.text.trim().isEmpty ? '' : ' · ${notes.text.trim()}'}'
+            : (notes.text.trim().isEmpty ? null : notes.text.trim()),
       }, agentNom: ref.read(profilProvider).value?.nom);
       ref.read(tickProvider.notifier).bump();
       if (!mounted) return;
@@ -218,6 +225,15 @@ class _ColisFormScreenState extends ConsumerState<ColisFormScreen> {
     }
   }
 
+  static const _types = [
+    ('Carton', Icons.inventory_2_rounded),
+    ('Sac', Icons.shopping_bag_rounded),
+    ('Enveloppe', Icons.mail_rounded),
+    ('Valise', Icons.luggage_rounded),
+    ('Moto', Icons.two_wheeler_rounded),
+    ('Autre', Icons.category_rounded),
+  ];
+
   @override
   Widget build(BuildContext context) {
     final gares = ref.watch(garesProvider).value ?? const <Gare>[];
@@ -230,294 +246,200 @@ class _ColisFormScreenState extends ConsumerState<ColisFormScreen> {
     String nomGare(int? id) => gares.where((g) => g.id == id).firstOrNull?.nom ?? '';
     final auj = Horloge.maintenant();
     bool memeJour(DateTime a, DateTime b) => a.year == b.year && a.month == b.month && a.day == b.day;
-    void suivant() => _etapes.currentState?.suivant();
 
-    final expediteur = Form(
+    Widget typeCase((String, IconData) t) => CaseChoix(
+      titre: t.$1,
+      icone: t.$2,
+      choisi: _type == t.$1,
+      onTap: () => setState(() => _type = _type == t.$1 ? null : t.$1),
+    );
+
+    // ── Étape 1 : l'expédition, sur un seul écran ──
+    final expedition = Form(
       key: _keys[0],
-      child: ClientFields(
-          nom: expNom,
-          telephone: expTel,
-          validator: _req,
-          onTermine: suivant,
-        onPick: (c) {
-          if (arrivee == null && c.dernierArriveeId != null) {
-            setState(() => arrivee = c.dernierArriveeId);
-          }
-        },
-      ),
-    );
-    final destinataire = Form(
-      key: _keys[1],
-      child: ClientFields(nom: destNom, telephone: destTel, validator: _req, onTermine: suivant),
-    );
-    final destination = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (lockDepart)
-          Text('Départ : ${nomGare(depart)}', style: const TextStyle(color: Brand.muted, fontWeight: FontWeight.w700))
-        else
-          DropdownButtonFormField<int>(
-            key: ValueKey('d$depart'),
-            initialValue: depart,
-            decoration: const InputDecoration(labelText: 'Gare de départ *'),
-            items: [for (final g in gares) DropdownMenuItem(value: g.id, child: Text(g.nom))],
-            onChanged: (v) => setState(() => depart = v),
-          ),
-        const SizedBox(height: 12),
-        ChoixGare(
-          gares: gares,
-          selection: arrivee,
-          exclure: depart,
-          onChoix: (id) {
-            setState(() => arrivee = id);
-            suivant();
-          },
-        ),
-        const Etiquette('Date d\'envoi'),
-        RangeeChoix(
-          children: [
-            CaseChoix(
-              titre: 'Aujourd\'hui',
-              choisi: memeJour(date, auj),
-              onTap: () => setState(() => date = auj),
-            ),
-            CaseChoix(
-              titre: memeJour(date, auj) ? 'Autre…' : dateFr(date),
-              choisi: !memeJour(date, auj),
-              onTap: () async {
-                final d = await showDatePicker(
-                  context: context,
-                  initialDate: date,
-                  firstDate: DateTime(2020),
-                  lastDate: auj.add(const Duration(days: 365)),
-                );
-                if (d != null) setState(() => date = d);
-              },
-            ),
-          ],
-        ),
-      ],
-    );
-    final contenu = Form(
-      key: _keys[2],
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-              Bloc(
-                title: 'Contenu',
-                icon: Icons.inventory_2_rounded,
-                child: Column(
-                  children: [
-                    TextFormField(
-                      textInputAction: TextInputAction.next,
-                      controller: description,
-                      textCapitalization: TextCapitalization.sentences,
-                      decoration: const InputDecoration(
-                        labelText: 'Description *',
-                        hintText: 'Carton de vêtements…',
-                      ),
-                      validator: _req,
-                    ),
-                    const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: TextFormField(
-                            textInputAction: TextInputAction.next,
-                            controller: nb,
-                            keyboardType: TextInputType.number,
-                            inputFormatters: [
-                              FilteringTextInputFormatter.digitsOnly,
-                            ],
-                            decoration: const InputDecoration(
-                              labelText: 'Nombre *',
-                            ),
-                            validator: (v) =>
-                                (int.tryParse(v ?? '') ?? 0) < 1 ? '≥ 1' : null,
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: TextFormField(
-                            textInputAction: TextInputAction.next,
-                            controller: poids,
-                            keyboardType: const TextInputType.numberWithOptions(
-                              decimal: true,
-                            ),
-                            decoration: const InputDecoration(
-                              labelText: 'Poids (kg)',
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              Bloc(
-                title: 'Photo du colis',
-                icon: Icons.photo_camera_rounded,
-                child: Column(
-                  children: [
-                    if (photo != null)
-                      Stack(
-                        alignment: Alignment.topRight,
-                        children: [
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(14),
-                            child: Image.memory(
-                              base64Decode(photo!.split(',').last),
-                              height: 190,
-                              width: double.infinity,
-                              fit: BoxFit.cover,
-                            ),
-                          ).animate().fadeIn().scale(
-                            begin: const Offset(.95, .95),
-                          ),
-                          IconButton.filled(
-                            style: IconButton.styleFrom(
-                              backgroundColor: Colors.black54,
-                            ),
-                            onPressed: () => setState(() => photo = null),
-                            icon: const Icon(Icons.close_rounded),
-                          ),
-                        ],
-                      )
-                    else
-                      Row(
-                        children: [
-                          Expanded(
-                            child: OutlinedButton.icon(
-                              onPressed: () => _photo(ImageSource.camera),
-                              icon: const Icon(Icons.photo_camera_rounded),
-                              label: const Text('Prendre'),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: OutlinedButton.icon(
-                              onPressed: () => _photo(ImageSource.gallery),
-                              icon: const Icon(Icons.image_rounded),
-                              label: const Text('Galerie'),
-                            ),
-                          ),
-                        ],
-                      ),
-                  ],
-                ),
-              ),
+          if (lockDepart)
+            Text('Départ : ${nomGare(depart)}', style: const TextStyle(color: Brand.muted, fontWeight: FontWeight.w700))
+          else
+            DropdownButtonFormField<int>(
+              key: ValueKey('d$depart'),
+              initialValue: depart,
+              decoration: const InputDecoration(labelText: 'Gare de départ *'),
+              items: [for (final g in gares) DropdownMenuItem(value: g.id, child: Text(g.nom))],
+              onChanged: (v) => setState(() => depart = v),
+            ),
+          const Etiquette('Destination du colis'),
+          ChoixGare(
+            gares: gares,
+            selection: arrivee,
+            exclure: depart,
+            onChoix: (id) => setState(() => arrivee = id),
+          ),
+          const Etiquette('Expéditeur'),
+          ClientFields(
+            nom: expNom,
+            telephone: expTel,
+            validator: _req,
+            telLabel: 'Téléphone expéditeur *',
+            nomLabel: 'Nom de l\'expéditeur *',
+            onPick: (c) {
+              if (arrivee == null && c.dernierArriveeId != null) {
+                setState(() => arrivee = c.dernierArriveeId);
+              }
+            },
+          ),
+          const Etiquette('Destinataire'),
+          ClientFields(
+            nom: destNom,
+            telephone: destTel,
+            validator: _req,
+            telLabel: 'Téléphone destinataire *',
+            nomLabel: 'Nom du destinataire *',
+          ),
+          const Etiquette('Type de colis'),
+          RangeeChoix(children: [for (final t in _types.take(3)) typeCase(t)]),
+          const SizedBox(height: 8),
+          RangeeChoix(children: [for (final t in _types.skip(3)) typeCase(t)]),
+          const SizedBox(height: 10),
+          TextFormField(
+            controller: description,
+            textCapitalization: TextCapitalization.sentences,
+            decoration: const InputDecoration(labelText: 'Description du colis (facultatif)'),
+            validator: (v) => (v ?? '').trim().isEmpty && _type == null ? 'Choisissez un type ou décrivez le colis' : null,
+          ),
+          CheckboxListTile(
+            contentPadding: EdgeInsets.zero,
+            controlAffinity: ListTileControlAffinity.leading,
+            value: _fragile,
+            onChanged: (v) => setState(() => _fragile = v ?? false),
+            title: const Text('Colis fragile', style: TextStyle(fontWeight: FontWeight.w700)),
+          ),
+          Compteur(libelle: 'Quantité', valeur: _qte, onChanged: (v) => setState(() => _qte = v)),
+          const SizedBox(height: 12),
+          TextFormField(
+            controller: prix,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))],
+            onChanged: (_) => setState(() {}),
+            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+            decoration: InputDecoration(labelText: _qte > 1 ? 'Prix unitaire (FCFA) *' : 'Prix (FCFA) *', suffixText: 'FCFA'),
+            validator: (v) => (double.tryParse((v ?? '').replaceAll(',', '.')) ?? 0) <= 0 ? 'Le prix doit être supérieur à 0' : null,
+          ),
+          TotalBox(
+            libelle: 'Total',
+            montant: fcfa(_total),
+            detail: _qte > 1 ? '$_qte × ${fcfa(_prixUnitaire ?? 0)}' : null,
+          ),
         ],
       ),
     );
-    final tarif = Form(
-      key: _keys[3],
+
+    // ── Étape 2 : paiement et options ──
+    final paiement = Form(
+      key: _keys[1],
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Container(
-            width: double.infinity,
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             decoration: BoxDecoration(color: Brand.orangeSoft, borderRadius: BorderRadius.circular(12)),
             child: Text(
               '${expNom.text.trim()} → ${destNom.text.trim()}\n'
-              '${nomCourt(nomGare(arrivee))} · ${nb.text} colis',
+              '${nomCourt(nomGare(arrivee))} · $_qte ${(_type ?? 'colis').toLowerCase()}${_fragile ? ' · FRAGILE' : ''}',
               style: const TextStyle(fontWeight: FontWeight.w700),
             ),
           ),
-          const SizedBox(height: 12),
-              Bloc(
-                title: 'Tarif',
-                icon: Icons.payments_rounded,
-                accent: const Color(0xFF16A34A),
-                child: Column(
-                  children: [
-                    TextFormField(
-                      textInputAction: TextInputAction.next,
-                      controller: prix,
-                      keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true,
-                      ),
-                      style: const TextStyle(
-                        fontSize: 22,
-                        fontWeight: FontWeight.w800,
-                      ),
-                      decoration: const InputDecoration(
-                        labelText: 'Prix (FCFA) *',
-                        suffixText: 'FCFA',
-                      ),
-                      validator: (v) =>
-                          (double.tryParse((v ?? '').replaceAll(',', '.')) ??
-                                  0) <=
-                              0
-                          ? 'Le prix doit être supérieur à 0'
-                          : null,
-                    ),
-                              ModePaiementChoix(
-                      valeur: modePaiement,
-                      onChanged: (v) => setState(() => modePaiement = v),
-                    ),
-                  ],
-                ),
+          const Etiquette('Mode de paiement'),
+          ModePaiementChoix(valeur: modePaiement, onChanged: (v) => setState(() => modePaiement = v)),
+          const Etiquette('Date d\'envoi'),
+          RangeeChoix(
+            children: [
+              CaseChoix(titre: 'Aujourd\'hui', choisi: memeJour(date, auj), onTap: () => setState(() => date = auj)),
+              CaseChoix(
+                titre: memeJour(date, auj) ? 'Autre…' : dateFr(date),
+                choisi: !memeJour(date, auj),
+                onTap: () async {
+                  final d = await showDatePicker(
+                    context: context,
+                    initialDate: date,
+                    firstDate: DateTime(2020),
+                    lastDate: auj.add(const Duration(days: 365)),
+                  );
+                  if (d != null) setState(() => date = d);
+                },
               ),
-                  Bloc(
-                title: 'Valeur du colis',
-                icon: Icons.diamond_rounded,
-                accent: const Color(0xFF7C3AED),
-                child: TextFormField(
-                  textInputAction: TextInputAction.next,
-                  controller: valeur,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  decoration: const InputDecoration(
-                    labelText: 'Valeur déclarée (FCFA)',
-                    helperText:
-                        'Facultatif — valeur des marchandises transportées',
-                    suffixText: 'FCFA',
-                  ),
-                  validator: (v) {
-                    if (v == null || v.trim().isEmpty) return null;
-                    final n = double.tryParse(v.replaceAll(',', '.'));
-                    return n == null || n < 0 ? 'Valeur invalide' : null;
-                  },
-                ),
+            ],
+          ),
+          const Etiquette('Options (facultatif)'),
+          TextFormField(
+            controller: poids,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: const InputDecoration(labelText: 'Poids (kg)'),
+          ),
+          const SizedBox(height: 10),
+          TextFormField(
+            controller: valeur,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: const InputDecoration(labelText: 'Valeur déclarée (FCFA)', suffixText: 'FCFA'),
+            validator: (v) {
+              if (v == null || v.trim().isEmpty) return null;
+              final n = double.tryParse(v.replaceAll(',', '.'));
+              return n == null || n < 0 ? 'Valeur invalide' : null;
+            },
+          ),
+          const SizedBox(height: 10),
+          TextFormField(
+            controller: billet,
+            textCapitalization: TextCapitalization.characters,
+            decoration: InputDecoration(
+              labelText: 'Billet du voyageur lié au colis',
+              suffixIcon: IconButton(
+                tooltip: 'Scanner le billet',
+                icon: const Icon(Icons.qr_code_scanner_rounded),
+                onPressed: () async {
+                  final n = await scannerNumero(context, titre: 'Scanner le billet');
+                  if (n != null && mounted) setState(() => billet.text = n);
+                },
               ),
-                  Bloc(
-                title: 'Billet de voyage (facultatif)',
-                icon: Icons.confirmation_number_rounded,
-                accent: const Color(0xFF0EA5E9),
-                child: TextFormField(
-                  textInputAction: TextInputAction.next,
-                  controller: billet,
-                  textCapitalization: TextCapitalization.characters,
-                  decoration: InputDecoration(
-                    labelText: 'Numéro du billet lié au colis',
-                    helperText: 'Scannez le QR code du billet du voyageur, ou saisissez son numéro',
-                    suffixIcon: IconButton(
-                      tooltip: 'Scanner le billet',
-                      icon: const Icon(Icons.qr_code_scanner_rounded),
-                      onPressed: () async {
-                        final n = await scannerNumero(
-                          context,
-                          titre: 'Scanner le billet',
-                        );
-                        if (n != null && mounted)
-                          setState(() => billet.text = n);
-                      },
-                    ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          TextFormField(
+            controller: notes,
+            maxLines: 2,
+            decoration: const InputDecoration(labelText: 'Notes'),
+          ),
+          const SizedBox(height: 10),
+          if (photo != null)
+            Stack(
+              alignment: Alignment.topRight,
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(14),
+                  child: Image.memory(
+                    base64Decode(photo!.split(',').last),
+                    height: 160,
+                    width: double.infinity,
+                    fit: BoxFit.cover,
                   ),
                 ),
-              ),
-                  Bloc(
-                title: 'Notes',
-                icon: Icons.sticky_note_2_rounded,
-                accent: Brand.muted,
-                child: TextFormField(
-                  controller: notes,
-                  maxLines: 3,
-                  decoration: const InputDecoration(
-                    hintText: 'Informations complémentaires (optionnel)',
-                  ),
+                IconButton.filled(
+                  style: IconButton.styleFrom(backgroundColor: Colors.black54),
+                  onPressed: () => setState(() => photo = null),
+                  icon: const Icon(Icons.close_rounded),
                 ),
-              ),
+              ],
+            )
+          else
+            RangeeChoix(
+              children: [
+                CaseChoix(titre: 'Photo', icone: Icons.photo_camera_rounded, choisi: false, onTap: () => _photo(ImageSource.camera)),
+                CaseChoix(titre: 'Galerie', icone: Icons.image_rounded, choisi: false, onTap: () => _photo(ImageSource.gallery)),
+              ],
+            ),
+          TotalBox(libelle: 'Total à payer', montant: fcfa(_total)),
         ],
       ),
     );
@@ -525,20 +447,20 @@ class _ColisFormScreenState extends ConsumerState<ColisFormScreen> {
     return FormEtapes(
       key: _etapes,
       titre: 'Nouveau colis',
-      etapes: const ['Envoie', 'Reçoit', 'Trajet', 'Colis', 'Prix'],
-      questions: const ['Qui envoie ?', 'Qui reçoit ?', 'Où va le colis ?', 'Quel colis ?', 'Prix et options'],
-      pages: [expediteur, destinataire, destination, contenu, tarif],
+      etapes: const ['Expédition', 'Paiement'],
+      questions: const ['Nouveau colis', 'Paiement'],
+      pages: [expedition, paiement],
       verifier: _verifier,
       onTerminer: _toutEnregistrer,
+      libelleSuivant: 'Continuer vers le paiement',
       libelleFin: 'Enregistrer le colis',
       enCours: _saving,
       onRetour: () => context.pop(),
     );
   }
 
-  /// Étapes : 0 expéditeur, 1 destinataire, 2 destination, 3 contenu, 4 prix.
   bool _verifier(int i) {
-    if (i == 2) {
+    if (i == 0) {
       String? err;
       if (depart == null) {
         err = 'Choisissez la gare de départ';
@@ -547,27 +469,16 @@ class _ColisFormScreenState extends ConsumerState<ColisFormScreen> {
       } else if (arrivee == depart) {
         err = 'La destination doit différer du départ';
       }
-      if (err != null) toast(context, err, error: true);
-      return err == null;
+      if (err != null) {
+        toast(context, err, error: true);
+        return false;
+      }
     }
-    final k = _keys[i < 2 ? i : i - 1];
-    return k.currentState?.validate() ?? true;
+    return _keys[i].currentState?.validate() ?? true;
   }
 
   void _toutEnregistrer() {
-    final manquant = expNom.text.trim().isEmpty || expTel.text.trim().isEmpty
-        ? 0
-        : destNom.text.trim().isEmpty || destTel.text.trim().isEmpty
-        ? 1
-        : description.text.trim().isEmpty || (int.tryParse(nb.text) ?? 0) < 1
-        ? 3
-        : null;
-    if (manquant != null) {
-      toast(context, 'Il manque des informations à cette étape.', error: true);
-      _etapes.currentState?.allerA(manquant);
-      return;
-    }
-    for (var i = 0; i < 5; i++) {
+    for (var i = 0; i < 2; i++) {
       if (!_verifier(i)) {
         _etapes.currentState?.allerA(i);
         return;
