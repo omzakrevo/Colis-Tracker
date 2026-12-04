@@ -1044,7 +1044,8 @@ revoke execute on function public.admin_changer_mot_de_passe(uuid, text) from pu
 revoke execute on function public.changer_statut(bigint, text, text) from public, anon;
 revoke execute on function public.retirer_colis(bigint, text, text, text, text) from public, anon;
 revoke execute on function public.scan_lot(text, text[], text) from public, anon;
-grant execute on function public.inscrire_entreprise(text, text, text, text, text) to anon, authenticated;
+-- Inscription libre désactivée : seules les entreprises créées par le super-administrateur (sa_creer_entreprise).
+revoke execute on function public.inscrire_entreprise(text, text, text, text, text) from public, anon, authenticated;
 grant execute on function public.sa_creer_entreprise(text, text, text, text, text, date, text, integer) to authenticated;
 grant execute on function public.sa_definir_abonnement(bigint, text, date, text, integer) to authenticated;
 grant execute on function public.sa_stats() to authenticated;

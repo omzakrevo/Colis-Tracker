@@ -94,28 +94,6 @@ class Repo {
     return SessionCheck.fromJson(Map<String, dynamic>.from(r as Map));
   }
 
-  /// Inscription d'une nouvelle entreprise (sans être connecté) : elle reste en attente de validation.
-  static Future<void> inscrireEntreprise({
-    required String entreprise,
-    required String ville,
-    required String nomAdmin,
-    required String telephone,
-    required String password,
-  }) async {
-    await _db
-        .rpc(
-          'inscrire_entreprise',
-          params: {
-            'p_entreprise': entreprise,
-            'p_ville': ville,
-            'p_nom_admin': nomAdmin,
-            'p_telephone': telephone,
-            'p_password': password,
-          },
-        )
-        .timeout(_delai);
-  }
-
   // ── Mises à jour de l'application ─────────────────────
   /// Dernière version Android active (null s'il n'y en a pas).
   static Future<AppVersion?> derniereVersion() async {

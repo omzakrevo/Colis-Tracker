@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 
 import '../core/config.dart';
 import '../core/theme.dart';
@@ -228,15 +227,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   ),
                 ),
               ).animate().fadeIn(delay: 520.ms).slideY(begin: .3, end: 0),
-              const SizedBox(height: 14),
-              SizedBox(
-                width: double.infinity,
-                child: OutlinedButton.icon(
-                  onPressed: () => context.go('/inscription'),
-                  icon: const Icon(Icons.add_business_rounded),
-                  label: const Text('Créer mon entreprise'),
-                ),
-              ).animate().fadeIn(delay: 600.ms),
             ],
           ),
         ),

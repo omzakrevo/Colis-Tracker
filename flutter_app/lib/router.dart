@@ -18,7 +18,6 @@ import 'screens/dashboard.dart';
 import 'screens/entreprises.dart';
 import 'screens/gares.dart';
 import 'screens/imprimante.dart';
-import 'screens/inscription.dart';
 import 'screens/login.dart';
 import 'screens/mises_a_jour.dart';
 import 'screens/parametres.dart';
@@ -73,7 +72,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       if (auth.isLoading) return null;
       final d = auth.value ?? const AuthData();
       final loc = state.matchedLocation;
-      const publiques = ['/login', '/inscription'];
+      const publiques = ['/login'];
       final p = d.profil;
       if (p == null) return publiques.contains(loc) ? null : '/login';
       if (p.isSuper)
@@ -128,10 +127,6 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/login',
         pageBuilder: (c, s) => _page(s, const LoginScreen()),
-      ),
-      GoRoute(
-        path: '/inscription',
-        pageBuilder: (c, s) => _page(s, const InscriptionScreen()),
       ),
       GoRoute(
         path: '/attente',
