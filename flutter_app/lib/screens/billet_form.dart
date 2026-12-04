@@ -447,6 +447,10 @@ class _BilletFormScreenState extends ConsumerState<BilletFormScreen> {
     bool memeJour(DateTime a, DateTime b) => a.year == b.year && a.month == b.month && a.day == b.day;
     final autreDate = !memeJour(date, auj) && !memeJour(date, demain);
     final horaires = _trajet?.horaires ?? const <String>[];
+    // Destinations possibles : seulement les gares reliées par un trajet depuis le départ
+    // (toutes les gares si aucun trajet n'est encore défini depuis ce départ).
+    final versTrajets = {for (final t in trajets) if (t.gareDepartId == depart) t.gareArriveeId};
+    final destinations = versTrajets.isEmpty ? gares : gares.where((g) => versTrajets.contains(g.id)).toList();
 
     // ── Étape 1 : le voyage, sur un seul écran ──
     final voyage = Form(
@@ -464,13 +468,17 @@ class _BilletFormScreenState extends ConsumerState<BilletFormScreen> {
               items: [for (final g in gares) DropdownMenuItem(value: g.id, child: Text(g.nom))],
               onChanged: (v) => setState(() {
                 depart = v;
+                if (!trajets.any((t) => t.gareDepartId == v && t.gareArriveeId == arrivee) &&
+                    trajets.any((t) => t.gareDepartId == v)) {
+                  arrivee = null;
+                }
                 _appliquerTrajet();
                 _actualiserPlaces();
               }),
             ),
           const Etiquette('Destination'),
           ChoixGare(
-            gares: gares,
+            gares: destinations,
             selection: arrivee,
             exclure: depart,
             prixDe: (id) {

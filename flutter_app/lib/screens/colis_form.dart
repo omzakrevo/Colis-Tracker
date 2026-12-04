@@ -242,6 +242,11 @@ class _ColisFormScreenState extends ConsumerState<ColisFormScreen> {
   @override
   Widget build(BuildContext context) {
     final gares = ref.watch(garesProvider).value ?? const <Gare>[];
+    final trajets = ref.watch(trajetsProvider).value ?? const <Trajet>[];
+    // Destinations possibles : seulement les gares reliées par un trajet depuis le départ
+    // (toutes les gares si aucun trajet n'est encore défini depuis ce départ).
+    final versTrajets = {for (final t in trajets) if (t.gareDepartId == depart) t.gareArriveeId};
+    final destinations = versTrajets.isEmpty ? gares : gares.where((g) => versTrajets.contains(g.id)).toList();
     final me = ref.watch(profilProvider).value;
     if (!_init && me != null) {
       depart = me.gareId;
@@ -273,11 +278,17 @@ class _ColisFormScreenState extends ConsumerState<ColisFormScreen> {
               initialValue: depart,
               decoration: const InputDecoration(labelText: 'Gare de départ *'),
               items: [for (final g in gares) DropdownMenuItem(value: g.id, child: Text(g.nom))],
-              onChanged: (v) => setState(() => depart = v),
+              onChanged: (v) => setState(() {
+                depart = v;
+                if (!trajets.any((t) => t.gareDepartId == v && t.gareArriveeId == arrivee) &&
+                    trajets.any((t) => t.gareDepartId == v)) {
+                  arrivee = null;
+                }
+              }),
             ),
           const Etiquette('Destination du colis'),
           ChoixGare(
-            gares: gares,
+            gares: destinations,
             selection: arrivee,
             exclure: depart,
             onChoix: (id) => setState(() => arrivee = id),
