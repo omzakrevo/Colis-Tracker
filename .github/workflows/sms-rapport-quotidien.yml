@@ -4,9 +4,8 @@ name: SMS rapport quotidien
 # À utiliser SEULEMENT si pg_cron n'est pas disponible sur votre serveur Supabase (la migration l'active si elle le peut).
 # Secrets requis (les mêmes que pour la publication de l'APK) : SUPABASE_URL (sans /rest/v1) et SUPABASE_SERVICE_KEY.
 # Sans ces secrets, cette tâche ne fait rien.
+# Désactivé le 06/12/2026 : sur le VPS2, pg_cron appelle sms_rapport_tick() toutes les 10 minutes.
 on:
-  schedule:
-    - cron: "*/15 * * * *"
   workflow_dispatch:
 
 jobs:
