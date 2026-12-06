@@ -54,7 +54,16 @@ export function pdfRapport(r) {
       doc.fillColor(i === 0 ? '#fff' : GRIS).font('R').fontSize(8).text(t, x + 10, 122, { width: w - 20 });
       doc.fillColor(i === 0 ? '#fff' : VERT).font('B').fontSize(13).text(v, x + 10, 140, { width: w - 20 });
     });
-    doc.y = 190;
+    doc.y = 180;
+    const T = r.totaux || {};
+    if (r.totaux) {
+      doc.fillColor(GRIS).font('R').fontSize(9.5).text(
+        `${T.billets_vendus} billets vendus · ${T.passagers} passagers sur les départs du jour (${T.embarques} montés) · `
+        + `${T.colis_envoyes} colis envoyés · ${T.bordereaux} bordereau(x) délivré(s)`, 40, doc.y, { width: L });
+      doc.moveDown(0.6);
+    }
+    doc.fillColor(VERT).font('B').fontSize(16).text('1. Par gare et par départ', 40);
+    doc.moveDown(0.3);
 
     if (!r.gares?.length) doc.fillColor(GRIS).font('R').fontSize(12).text('Aucune activité ce jour.', 40);
 
@@ -118,6 +127,75 @@ export function pdfRapport(r) {
         `Orange Money : ${f(g.orange_money)} F`,
       ]);
       doc.y = y + 78;
+    }
+
+    // 2. Par trajet
+    if (r.trajets?.length) {
+      doc.addPage();
+      doc.fillColor(VERT).font('B').fontSize(16).text('2. Par trajet', 40);
+      doc.fillColor(GRIS).font('R').fontSize(9).text('Ventes du jour (billets et colis), regroupées par gare de départ.', 40);
+      doc.moveDown(0.5);
+      const ct = [{ t: 'Trajet', w: L - 60 - 80 - 50 - 80 - 90 }, { t: 'Billets', w: 60, d: 1 }, { t: 'Montant', w: 80, d: 1 }, { t: 'Colis', w: 50, d: 1 }, { t: 'Montant', w: 80, d: 1 }, { t: 'Total', w: 90, d: 1 }];
+      const lt = (vals, o = {}) => {
+        basDePage(22);
+        const y = doc.y;
+        if (o.fond) doc.rect(40, y - 3, L, 20).fill(o.fond);
+        let x = 40;
+        ct.forEach((c, i) => {
+          doc.fillColor(o.couleur || '#111').font(o.gras ? 'B' : 'R').fontSize(9.5)
+            .text(String(vals[i] ?? ''), x + 6, y, { width: c.w - 12, align: c.d ? 'right' : 'left', lineBreak: false, ellipsis: true });
+          x += c.w;
+        });
+        doc.y = y + 20;
+      };
+      const nom = (n) => String(n || '').replace(/^Gare /, '');
+      let gare = null, sb = 0, sbm = 0, sc = 0, scm = 0;
+      const sousTotal = () => { if (gare !== null) lt([`Total ${nom(gare)}`, sb, `${f(sbm)} F`, sc, `${f(scm)} F`, `${f(sbm + scm)} F`], { gras: true, fond: '#FFF4EC' }); };
+      for (const t of r.trajets) {
+        if (t.depart !== gare) {
+          sousTotal();
+          gare = t.depart; sb = sbm = sc = scm = 0;
+          basDePage(60);
+          doc.moveDown(0.4);
+          doc.fillColor(VERT).font('B').fontSize(12).text(`Départ ${nom(gare)}`, 40);
+          doc.moveDown(0.2);
+          lt(ct.map((c) => c.t), { gras: true, fond: CLAIR, couleur: GRIS });
+        }
+        lt([`vers ${nom(t.arrivee)}`, t.billets || '—', t.billets ? `${f(t.billets_montant)} F` : '—', t.colis || '—', t.colis ? `${f(t.colis_montant)} F` : '—', `${f(t.total)} F`]);
+        sb += t.billets; sbm += Number(t.billets_montant) || 0; sc += t.colis; scm += Number(t.colis_montant) || 0;
+      }
+      sousTotal();
+    }
+
+    // 3. Bilan de la journée
+    basDePage(230);
+    doc.moveDown(1);
+    doc.fillColor(VERT).font('B').fontSize(16).text(`${r.trajets?.length ? '3' : '2'}. Bilan de la journée`, 40);
+    doc.moveDown(0.4);
+    const yb = doc.y;
+    const lignesBilan = [
+      ['Billets vendus', `${T.billets_vendus ?? '—'}`, `${f(T.billets_montant ?? r.total_billets)} F`],
+      ['Colis envoyés', `${T.colis_envoyes ?? '—'}`, `${f(T.colis_montant ?? r.total_colis)} F`],
+      ['Dont espèces', '', `${f(T.especes)} F`],
+      ['Dont Orange Money', '', `${f(T.orange_money)} F`],
+      ['Passagers montés / prévus', `${T.embarques ?? '—'} / ${T.passagers ?? '—'}`, ''],
+    ];
+    doc.roundedRect(40, yb, L, 26 + lignesBilan.length * 20 + 44, 8).fill(CLAIR);
+    lignesBilan.forEach(([a, b, c], i) => {
+      const y = yb + 14 + i * 20;
+      doc.fillColor('#111').font('R').fontSize(11).text(a, 56, y, { width: 220 });
+      doc.font('B').text(b, 280, y, { width: 90, align: 'right' });
+      doc.text(c, 380, y, { width: L - 356, align: 'right' });
+    });
+    const yt = yb + 14 + lignesBilan.length * 20 + 6;
+    doc.rect(48, yt, L - 16, 40).fill(ORANGE);
+    doc.fillColor('#fff').font('B').fontSize(15).text('TOTAL ENCAISSÉ', 60, yt + 11, { width: 250 });
+    doc.text(`${f(r.total_encaisse)} F`, 300, yt + 11, { width: L - 272, align: 'right' });
+    doc.y = yt + 52;
+    const hier = Number(r.hier_encaisse) || 0;
+    if (hier > 0) {
+      const ev = Math.round(((Number(r.total_encaisse) - hier) * 100) / hier);
+      doc.fillColor(GRIS).font('R').fontSize(10).text(`Hier : ${f(hier)} F (${ev >= 0 ? '+' : ''}${ev} %)`, 40, doc.y, { width: L, align: 'right' });
     }
 
     const pages = doc.bufferedPageRange();

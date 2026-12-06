@@ -198,7 +198,15 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
           GoRoute(
             path: '/bordereau',
-            pageBuilder: (c, s) => _page(s, const BordereauScreen()),
+            pageBuilder: (c, s) => _page(
+              s,
+              BordereauScreen(
+                key: ValueKey(s.uri.query),
+                gare: int.tryParse(s.uri.queryParameters['gare'] ?? ''),
+                jour: DateTime.tryParse(s.uri.queryParameters['jour'] ?? ''),
+                heure: s.uri.queryParameters['heure'],
+              ),
+            ),
           ),
           GoRoute(
             path: '/scanner',

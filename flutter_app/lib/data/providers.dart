@@ -449,6 +449,11 @@ final dashboardProvider = FutureProvider<DashboardStats>((ref) {
   return Repo.dashboard();
 });
 
+final tableauDirectProvider = FutureProvider.family<Map<String, dynamic>, String>((ref, jour) {
+  ref.watch(tickProvider);
+  return Repo.tableauDirect(DateTime.parse(jour));
+});
+
 final monActiviteProvider = FutureProvider<Map<String, int>>((ref) {
   ref.watch(tickProvider);
   return Repo.monActivite();

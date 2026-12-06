@@ -20,16 +20,21 @@ import 'receipt.dart' show pdfTexte;
 /// Bordereau d'un départ : avant que le car parte, on voit les passagers (montés / pas encore montés,
 /// d'après la vérification des billets) et les colis (chargés / manquants, d'après le scan d'embarquement).
 class BordereauScreen extends ConsumerStatefulWidget {
-  const BordereauScreen({super.key});
+  const BordereauScreen({super.key, this.gare, this.jour, this.heure});
+
+  /// Ouvert depuis le tableau en direct : départ déjà choisi.
+  final int? gare;
+  final DateTime? jour;
+  final String? heure;
 
   @override
   ConsumerState<BordereauScreen> createState() => _BordereauState();
 }
 
 class _BordereauState extends ConsumerState<BordereauScreen> {
-  DateTime _jour = DateTime.now();
+  late DateTime _jour = widget.jour ?? DateTime.now();
   int? _gare; // administrateur : gare choisie ; les autres : leur gare (null)
-  String? _heure;
+  late String? _heure = widget.heure;
   Future<List<Map<String, dynamic>>>? _departs;
   Future<Map<String, dynamic>>? _bord;
 
@@ -44,7 +49,7 @@ class _BordereauState extends ConsumerState<BordereauScreen> {
     if (me != null && me.voitToutLeReseau) {
       final gares = await ref.read(garesProvider.future).catchError((_) => <Gare>[]);
       if (!mounted) return;
-      _gare = gares.isEmpty ? null : gares.first.id;
+      _gare = widget.gare ?? (gares.isEmpty ? null : gares.first.id);
     }
     _chargerDeparts();
   }

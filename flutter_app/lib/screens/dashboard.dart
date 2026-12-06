@@ -9,6 +9,7 @@ import '../data/models.dart';
 import '../data/providers.dart';
 import '../widgets/colis_tile.dart';
 import '../widgets/common.dart';
+import 'tableau_direct.dart';
 
 class DashboardScreen extends ConsumerWidget {
   const DashboardScreen({super.key});
@@ -38,7 +39,7 @@ class DashboardScreen extends ConsumerWidget {
             '$salut, ${(me?.nom ?? '').split(' ').first} 👋',
             subtitle: perso
                 ? 'Votre activité d\'aujourd\'hui.'
-                : 'Aperçu en temps réel de l\'activité du réseau.',
+                : 'Départs, passagers, colis et recettes en temps réel.',
             actions: wide
                 ? [
                     FilledButton.icon(
@@ -56,13 +57,23 @@ class DashboardScreen extends ConsumerWidget {
               loading: const _StatsSkeleton(),
               builder: (a) => _MonActivite(a),
             )
-          else
+          else ...[
+            if (me?.voitToutLeReseau ?? false) ...[
+              const TableauDirect(),
+              const SizedBox(height: 24),
+              const Text(
+                'Vue d\'ensemble des colis',
+                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17),
+              ),
+              const SizedBox(height: 10),
+            ],
             AsyncView<DashboardStats>(
               value: stats,
               onRetry: () => ref.invalidate(dashboardProvider),
               loading: const _StatsSkeleton(),
               builder: (s) => _StatsGrid(s),
             ),
+          ],
           const SizedBox(height: 24),
           if (perso)
             _Recents(recents)

@@ -1421,6 +1421,23 @@ class Repo {
     );
   }
 
+  // ── Tableau en direct (administrateur) ───────────────
+  /// Chiffres du jour, chaque départ (gare, heure) avec son état et la recette par trajet.
+  static Future<Map<String, dynamic>> tableauDirect(DateTime jour) => _lire<Map<String, dynamic>>(
+    'tableau_direct_${_iso(jour)}',
+    () async => Map<String, dynamic>.from(
+      await _db.rpc('tableau_direct', params: {'p_jour': _iso(jour)}) as Map,
+    ),
+    (m) => m,
+    (o) => Map<String, dynamic>.from(o as Map),
+  );
+
+  /// Lien du rapport PDF complet d'une journée (par gare, par départ, par trajet).
+  static Future<String> rapportLien(DateTime jour) async {
+    Reseau.exiger();
+    return await _db.rpc('rapport_lien', params: {'p_jour': _iso(jour)}) as String;
+  }
+
   // ── Bordereau d'un départ ─────────────────────────────
   /// Départs du jour d'une gare (heures des billets vendus et horaires des trajets).
   static Future<List<Map<String, dynamic>>> departsJour(int? gare, DateTime jour) =>
