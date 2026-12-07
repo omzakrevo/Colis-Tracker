@@ -128,11 +128,14 @@ class Logo extends StatelessWidget {
       try {
         return ClipRRect(
           borderRadius: BorderRadius.circular(size * .28),
-          child: Image.memory(
-            base64Decode(data!.split(',').last),
+          child: Container(
+            color: Colors.white,
             width: size,
             height: size,
-            fit: BoxFit.cover,
+            child: Image.memory(
+              base64Decode(data!.split(',').last),
+              fit: BoxFit.contain,
+            ),
           ),
         );
       } catch (_) {}

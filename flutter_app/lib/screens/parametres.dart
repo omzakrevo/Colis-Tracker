@@ -64,7 +64,7 @@ class _ParametresScreenState extends ConsumerState<ParametresScreen> {
   Future<void> _pickLogo() async {
     final f = await ImagePicker().pickImage(
       source: ImageSource.gallery,
-      maxWidth: 400,
+      maxWidth: 800,
       maxHeight: 400,
       imageQuality: 85,
     );

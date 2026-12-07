@@ -169,16 +169,58 @@ img.Image versNoirEtBlanc(img.Image source, {int seuil = 165}) {
   return sortie;
 }
 
+/// Logo en noir et blanc « tramé » (Floyd–Steinberg) : les couleurs et les gris deviennent des points plus ou
+/// moins serrés au lieu de grandes taches noires, et le contraste est étiré pour que le logo reste lisible.
+img.Image logoTrame(img.Image source) {
+  final w = source.width, h = source.height;
+  final gris = List<double>.filled(w * h, 255);
+  var mini = 255.0, maxi = 0.0;
+  for (final p in source) {
+    final max = p.maxChannelValue;
+    final a = source.hasAlpha ? p.a / max : 1.0;
+    final lum = (0.299 * p.r + 0.587 * p.g + 0.114 * p.b) / max;
+    final v = (lum * a + (1 - a)) * 255; // pose sur fond blanc
+    gris[p.y * w + p.x] = v;
+    if (v < mini) mini = v;
+    if (v > maxi) maxi = v;
+  }
+  final etendue = maxi - mini < 40 ? 255.0 : maxi - mini;
+  for (var i = 0; i < gris.length; i++) {
+    final v = (gris[i] - mini) / etendue * 255;
+    // Le presque blanc devient blanc (pas de points parasites sur le fond).
+    gris[i] = v > 232 ? 255 : v;
+  }
+  final sortie = img.Image(width: w, height: h, numChannels: 3);
+  img.fill(sortie, color: img.ColorRgb8(255, 255, 255));
+  final noir = img.ColorRgb8(0, 0, 0);
+  for (var y = 0; y < h; y++) {
+    for (var x = 0; x < w; x++) {
+      final i = y * w + x;
+      final ancien = gris[i];
+      final nouveau = ancien < 128 ? 0.0 : 255.0;
+      if (nouveau == 0) sortie.setPixel(x, y, noir);
+      final e = ancien - nouveau;
+      if (x + 1 < w) gris[i + 1] += e * 7 / 16;
+      if (y + 1 < h) {
+        if (x > 0) gris[i + w - 1] += e * 3 / 16;
+        gris[i + w] += e * 5 / 16;
+        if (x + 1 < w) gris[i + w + 1] += e * 1 / 16;
+      }
+    }
+  }
+  return sortie;
+}
+
 /// Prépare le logo de l'entreprise (image `data:`) pour l'imprimante : noir et blanc, centré, large mais pas trop haut.
 img.Image? logoVersImage(String? dataUrl, int points, int seuil) {
   if (dataUrl == null || !dataUrl.contains(',')) return null;
   try {
     final source = img.decodeImage(base64Decode(dataUrl.split(',').last));
     if (source == null) return null;
-    // Largeur : 75 % du papier ; hauteur : au plus 40 % de la largeur du papier.
-    var largeur = (points * .75).round();
-    if (largeur / source.width * source.height > points * .4) {
-      largeur = (points * .4 / source.height * source.width).round();
+    // Largeur : 90 % du papier ; hauteur : au plus 60 % de la largeur du papier (un logo rond occupe ~60 %).
+    var largeur = (points * .9).round();
+    if (largeur / source.width * source.height > points * .6) {
+      largeur = (points * .6 / source.height * source.width).round();
     }
     // La bibliothèque ESC/POS échoue (« Cannot add to a fixed-length list ») si la largeur n'est pas un multiple de 8.
     largeur = (largeur ~/ 8) * 8;
@@ -188,7 +230,7 @@ img.Image? logoVersImage(String? dataUrl, int points, int seuil) {
       width: largeur,
       interpolation: img.Interpolation.average,
     );
-    return versNoirEtBlanc(reduit, seuil: seuil);
+    return logoTrame(reduit);
   } catch (_) {
     return null;
   }

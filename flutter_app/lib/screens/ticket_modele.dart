@@ -101,7 +101,11 @@ class _Modele {
     String svg = _svgBus,
   }) {
     final icone = logo != null
-        ? pw.Image(logo, height: f(76), fit: pw.BoxFit.contain)
+        ? pw.SizedBox(
+            width: f(190),
+            height: f(105),
+            child: pw.Image(logo, fit: pw.BoxFit.contain),
+          )
         : pw.SvgImage(svg: svg, width: f(62), height: f(62));
     final noms = lignesNom(co.nom);
     return pw.Column(
@@ -126,7 +130,15 @@ class _Modele {
       ? pw.SizedBox()
       : pw.Padding(
           padding: pw.EdgeInsets.only(top: v(2)),
-          child: pw.Center(child: texte('Tél. : ${co.telephone}', 15)),
+          child: pw.Column(
+            children: [
+              for (final l in lignesTelephone(co.telephone, 24))
+                centreAjuste(
+                  numerosTelephone(co.telephone).length == 1 ? 'Tél. : $l' : l,
+                  12.5,
+                ),
+            ],
+          ),
         );
 
   pw.Widget titre(String s, String numero, {String? note}) => pw.Column(

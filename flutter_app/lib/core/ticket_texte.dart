@@ -67,6 +67,7 @@ class _Doc {
     bool gras = true,
     PosAlign align = PosAlign.left,
     PosTextSize taille = PosTextSize.size1,
+    PosTextSize? hauteur,
   }) {
     // En double (triple…) largeur, une ligne contient deux (trois…) fois moins de caractères.
     final largeur = cols ~/ taille.value;
@@ -78,7 +79,7 @@ class _Doc {
             bold: gras,
             align: align,
             width: taille,
-            height: taille,
+            height: hauteur ?? taille,
           ),
         ),
       );
@@ -149,12 +150,14 @@ class _Doc {
     nomGrand(co.nom);
     centre(activite);
     if (co.slogan.isNotEmpty) centre(co.slogan, gras: false);
-    if (co.telephone.isNotEmpty) {
-      final t = sansAccents(co.telephone).trim();
-      centre(
-        ('Tel : $t').length <= cols ~/ 2 ? 'Tel : $t' : t,
-        taille: PosTextSize.size2,
-      );
+    // Numéros de l'entreprise (jusqu'à 4 ou plus) : largeur normale, double hauteur, plusieurs par ligne.
+    final tels = lignesTelephone(sansAccents(co.telephone), cols);
+    if (tels.length == 1 && ('Tel : ${tels.first}').length <= cols ~/ 2) {
+      centre('Tel : ${tels.first}', taille: PosTextSize.size2);
+    } else {
+      for (final l in tels) {
+        ligne(l, align: PosAlign.center, hauteur: PosTextSize.size2);
+      }
     }
     trait();
   }

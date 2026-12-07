@@ -59,3 +59,23 @@ String roleLabel(String role) => switch (role) {
   'comptable' => 'Comptable (finances)',
   _ => 'Agent',
 };
+
+/// Numéros de téléphone de l'entreprise, saisis dans un seul champ et séparés par « / », « , » ou « ; ».
+List<String> numerosTelephone(String saisie) => saisie
+    .split(RegExp(r'[/,;|\n]+'))
+    .map((n) => n.trim())
+    .where((n) => n.isNotEmpty)
+    .toList();
+
+/// Regroupe les numéros sur des lignes d'au plus [largeur] caractères (« 05055634 / 05055633 »).
+List<String> lignesTelephone(String saisie, int largeur) {
+  final lignes = <String>[];
+  for (final n in numerosTelephone(saisie)) {
+    if (lignes.isNotEmpty && lignes.last.length + 3 + n.length <= largeur) {
+      lignes[lignes.length - 1] = '${lignes.last} / $n';
+    } else {
+      lignes.add(n);
+    }
+  }
+  return lignes;
+}
