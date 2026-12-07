@@ -4,6 +4,7 @@ import 'package:esc_pos_utils_plus/esc_pos_utils_plus.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:image/image.dart' as img;
+import 'package:vip_colis/core/format.dart';
 import 'package:vip_colis/core/imprimante.dart';
 import 'package:vip_colis/core/ticket_texte.dart';
 import 'package:vip_colis/data/models.dart';
@@ -28,6 +29,13 @@ void main() {
     expect(c.pour(type: 'ble', nom: 'x', adresse: 'y').noirceur, 2);
   });
 
+  test('quatre numéros : deux par ligne', () {
+    expect(numerosTelephone('05055634 /05055633, 70000000; 76000000').length, 4);
+    expect(lignesTelephone('05055634 /05055633/70000000/76000000', 24),
+        ['05055634 / 05055633', '70000000 / 76000000']);
+    expect(lignesTelephone('', 32), isEmpty);
+  });
+
   test('le logo est mis en noir et blanc à la largeur du papier', () {
     final logo = img.Image(
       width: 200,
@@ -45,9 +53,20 @@ void main() {
     );
     final url = 'data:image/png;base64,${base64Encode(img.encodePng(logo))}';
     final r = logoVersImage(url, 384, 168)!;
-    expect(r.width, 288); // 75 % du papier
+    expect(r.width, 344); // 90 % du papier (multiple de 8)
     expect(r.getPixel(r.width ~/ 2, r.height ~/ 2).r, 0); // rouge → noir
     expect(logoVersImage(null, 384, 168), isNull);
+    // Un gris moyen est tramé (points noirs et blancs mêlés), pas une tache noire.
+    final gris = img.Image(width: 200, height: 200, numChannels: 3,
+        backgroundColor: img.ColorRgb8(255, 255, 255));
+    img.fillRect(gris, x1: 0, y1: 0, x2: 99, y2: 199, color: img.ColorRgb8(0, 0, 0));
+    img.fillRect(gris, x1: 100, y1: 0, x2: 199, y2: 199, color: img.ColorRgb8(128, 128, 128));
+    final t = logoTrame(gris);
+    var noirs = 0;
+    for (var x = 150; x < 190; x++) {
+      if (t.getPixel(x, 100).r == 0) noirs++;
+    }
+    expect(noirs, inInclusiveRange(10, 30));
     expect(logoVersImage('data:image/png;base64,AAAA', 384, 168), isNull);
   });
 
