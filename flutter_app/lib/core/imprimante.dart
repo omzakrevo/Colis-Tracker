@@ -170,25 +170,17 @@ img.Image versNoirEtBlanc(img.Image source, {int seuil = 165}) {
 }
 
 /// Logo en noir et blanc « tramé » (Floyd–Steinberg) : les couleurs et les gris deviennent des points plus ou
-/// moins serrés au lieu de grandes taches noires, et le contraste est étiré pour que le logo reste lisible.
+/// moins serrés au lieu de grandes taches noires.
 img.Image logoTrame(img.Image source) {
   final w = source.width, h = source.height;
   final gris = List<double>.filled(w * h, 255);
-  var mini = 255.0, maxi = 0.0;
   for (final p in source) {
     final max = p.maxChannelValue;
     final a = source.hasAlpha ? p.a / max : 1.0;
     final lum = (0.299 * p.r + 0.587 * p.g + 0.114 * p.b) / max;
     final v = (lum * a + (1 - a)) * 255; // pose sur fond blanc
-    gris[p.y * w + p.x] = v;
-    if (v < mini) mini = v;
-    if (v > maxi) maxi = v;
-  }
-  final etendue = maxi - mini < 40 ? 255.0 : maxi - mini;
-  for (var i = 0; i < gris.length; i++) {
-    final v = (gris[i] - mini) / etendue * 255;
     // Le presque blanc devient blanc (pas de points parasites sur le fond).
-    gris[i] = v > 232 ? 255 : v;
+    gris[p.y * w + p.x] = v > 232 ? 255 : v;
   }
   final sortie = img.Image(width: w, height: h, numChannels: 3);
   img.fill(sortie, color: img.ColorRgb8(255, 255, 255));

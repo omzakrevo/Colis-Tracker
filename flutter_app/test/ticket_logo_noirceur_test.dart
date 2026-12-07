@@ -41,8 +41,8 @@ void main() {
       width: 200,
       height: 100,
       numChannels: 3,
-      backgroundColor: img.ColorRgb8(255, 255, 255),
     );
+    img.fill(logo, color: img.ColorRgb8(255, 255, 255));
     img.fillRect(
       logo,
       x1: 50,
@@ -54,11 +54,16 @@ void main() {
     final url = 'data:image/png;base64,${base64Encode(img.encodePng(logo))}';
     final r = logoVersImage(url, 384, 168)!;
     expect(r.width, 344); // 90 % du papier (multiple de 8)
-    expect(r.getPixel(r.width ~/ 2, r.height ~/ 2).r, 0); // rouge → noir
+    // Le rouge foncé sort presque entièrement noir (tramage : quelques points blancs).
+    var n = 0;
+    for (var x = r.width ~/ 2 - 20; x < r.width ~/ 2 + 20; x++) {
+      if (r.getPixel(x, r.height ~/ 2).r == 0) n++;
+    }
+    expect(n, greaterThan(24));
     expect(logoVersImage(null, 384, 168), isNull);
     // Un gris moyen est tramé (points noirs et blancs mêlés), pas une tache noire.
-    final gris = img.Image(width: 200, height: 200, numChannels: 3,
-        backgroundColor: img.ColorRgb8(255, 255, 255));
+    final gris = img.Image(width: 200, height: 200, numChannels: 3);
+    img.fill(gris, color: img.ColorRgb8(255, 255, 255));
     img.fillRect(gris, x1: 0, y1: 0, x2: 99, y2: 199, color: img.ColorRgb8(0, 0, 0));
     img.fillRect(gris, x1: 100, y1: 0, x2: 199, y2: 199, color: img.ColorRgb8(128, 128, 128));
     final t = logoTrame(gris);
