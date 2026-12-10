@@ -49,3 +49,6 @@ Thumbs.db
 .local/
 rapports-serveur/.env
 rapports-serveur/node_modules
+tchi-billet/.env
+tchi-billet/node_modules
+tchi-billet/data

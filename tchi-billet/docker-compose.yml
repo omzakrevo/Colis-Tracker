@@ -1,0 +1,12 @@
+# Billetterie en ligne Tchi. Secrets dans .env (jamais dans le dépôt).
+services:
+  tchi-billet:
+    build: .
+    container_name: tchi-billet
+    restart: unless-stopped
+    env_file: .env
+    networks: [supabase_default]
+    mem_limit: 160m
+networks:
+  supabase_default:
+    external: true

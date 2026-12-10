@@ -1,0 +1,7 @@
+{
+  "name": "tchi-billet",
+  "private": true,
+  "type": "commonjs",
+  "description": "Billetterie en ligne Tchi : lien public par compagnie, paiement SAS Pay, billet QR.",
+  "dependencies": { "pg": "^8.13.1", "qrcode": "^1.5.4" }
+}
