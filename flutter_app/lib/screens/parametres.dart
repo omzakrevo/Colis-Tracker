@@ -9,6 +9,7 @@ import '../data/providers.dart';
 import '../data/repo.dart';
 import '../widgets/app_shell.dart';
 import '../widgets/common.dart';
+import '../widgets/lien_billetterie.dart';
 import 'identite_legale.dart';
 import 'reinitialisation.dart';
 import 'sms_section.dart';
@@ -128,6 +129,8 @@ class _ParametresScreenState extends ConsumerState<ParametresScreen> {
               'Paramètres',
               subtitle: 'Identité de la société, utilisée sur les reçus.',
             ),
+            const LienBilletterieCard().reveal(),
+            const SizedBox(height: 14),
             SectionCard(
               title: 'Logo',
               icon: Icons.image_rounded,

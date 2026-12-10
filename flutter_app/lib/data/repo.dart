@@ -163,6 +163,12 @@ class Repo {
     return rows.map(Company.fromJson).toList();
   }
 
+  /// Lien public de billetterie en ligne de la compagnie (à partager aux clients).
+  static Future<Map<String, dynamic>?> lienBilletterie(int companyId) async {
+    final r = await _db.rpc('billetterie_lien', params: {'p_company': companyId});
+    return r == null ? null : Map<String, dynamic>.from(r as Map);
+  }
+
   static Future<Map<String, dynamic>> saStats() async =>
       Map<String, dynamic>.from(await _db.rpc('sa_stats') as Map);
 

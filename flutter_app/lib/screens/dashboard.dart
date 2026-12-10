@@ -9,6 +9,7 @@ import '../data/models.dart';
 import '../data/providers.dart';
 import '../widgets/colis_tile.dart';
 import '../widgets/common.dart';
+import '../widgets/lien_billetterie.dart';
 import 'tableau_direct.dart';
 
 class DashboardScreen extends ConsumerWidget {
@@ -50,6 +51,10 @@ class DashboardScreen extends ConsumerWidget {
                   ]
                 : const [],
           ),
+          if (me?.isAdmin ?? false) ...[
+            const LienBilletterieCard(),
+            const SizedBox(height: 8),
+          ],
           if (perso)
             AsyncView<Map<String, int>>(
               value: activite,
