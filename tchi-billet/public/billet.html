@@ -2,170 +2,240 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Acheter un billet — Tchi</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<title>Billets de car en ligne</title>
+<meta name="description" content="Réservez et payez votre billet de car en ligne, par Orange Money ou Moov Money.">
+<meta name="theme-color" content="#1e3a8a">
 <style>
-  :root{--v:#1f6feb;--vf:#1759c4;--ok:#15b886;--warn:#f0526b;--bg:#eef2f8;--card:#fff;--tx:#0f1b2d;--gris:#64748b;--bord:#e3e9f2}
+  :root{
+    --c1:#1e3a8a;--c2:#facc15;--fond:#f4f6fb;--carte:#fff;--texte:#0f172a;--doux:#64748b;--bord:#e2e8f0;
+    --ok:#15803d;--alerte:#b91c1c;--attention:#b45309;--rayon:18px;
+    --ombre:0 1px 2px rgba(15,23,42,.06),0 8px 24px rgba(15,23,42,.06);
+  }
   *{box-sizing:border-box}
-  body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--tx)}
-  .wrap{max-width:460px;margin:0 auto;padding:16px}
-  .entete{background:linear-gradient(135deg,var(--v),var(--vf));color:#fff;border-radius:0 0 24px 24px;padding:26px 20px 30px;text-align:center}
-  .entete h1{margin:0;font-size:22px}.entete p{margin:6px 0 0;opacity:.9;font-size:14px}
-  .carte{background:var(--card);border-radius:18px;box-shadow:0 8px 24px rgba(31,111,235,.08);padding:18px;margin-top:-18px}
-  label{display:block;font-size:13px;font-weight:600;color:var(--gris);margin:14px 0 6px}
-  select,input{width:100%;padding:13px;border:1px solid var(--bord);border-radius:12px;font-size:16px;background:#fbfcfe;color:var(--tx)}
-  select:disabled{opacity:.5}
-  .ligne{display:flex;gap:10px}.ligne>div{flex:1}
-  .dispo{margin-top:12px;padding:12px;border-radius:12px;background:#f4f8ff;font-size:14px;font-weight:600;text-align:center;color:var(--v)}
-  .dispo.plein{background:rgba(240,82,107,.1);color:var(--warn)}
-  .dispo.off{display:none}
-  .prix{font-size:15px}.prix b{font-size:20px;color:var(--v)}
-  .btn{margin-top:18px;width:100%;padding:15px;border:0;border-radius:14px;background:var(--v);color:#fff;font-size:17px;font-weight:700}
-  .btn:disabled{opacity:.5}
-  .err{color:var(--warn);font-size:14px;margin-top:12px;text-align:center;min-height:18px}
-  .pied{color:var(--gris);font-size:12px;text-align:center;margin:18px 0 28px}
-  .charge{text-align:center;padding:50px 0;color:var(--gris)}
-  .barre{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--gris);margin-top:10px;justify-content:center}
-  .barre b{color:var(--tx)}
+  html{-webkit-text-size-adjust:100%}
+  body{margin:0;font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--texte);background:var(--fond)}
+  button,input,select{font:inherit;color:inherit}
+  .conteneur{max-width:720px;margin:0 auto;padding:0 16px}
+  .cache{display:none!important}
+
+  .entete{background:var(--c1);color:#fff;position:relative;overflow:hidden}
+  .bande{position:absolute;left:0;right:0;top:0;height:5px;background:linear-gradient(90deg,#14b53a 0 33.3%,#fcd116 33.3% 66.6%,#ce1126 66.6%);z-index:2}
+  .entete::after{content:"";position:absolute;inset:auto -10% -60px -10%;height:120px;background:var(--fond);border-radius:50% 50% 0 0}
+  .entete .conteneur{position:relative;z-index:1;padding-top:20px;padding-bottom:86px}
+  .barre{display:flex;align-items:center;gap:12px}
+  .logo{width:52px;height:52px;border-radius:50%;background:#fff;display:grid;place-items:center;flex:none;border:3px solid var(--c2);font-weight:800;color:var(--c1);font-size:18px;letter-spacing:-.5px}
+  .barre .nom{font-weight:800;font-size:19px;line-height:1.1}
+  .barre .slogan{opacity:.8;font-size:13px}
+  .accroche{margin:24px 0 0;font-size:clamp(24px,6vw,36px);line-height:1.1;font-weight:800;letter-spacing:-.02em}
+  .accroche em{font-style:normal;color:var(--c2)}
+  .sous{margin:8px 0 0;opacity:.85;max-width:520px;font-size:14px}
+
+  .carte{background:var(--carte);border-radius:var(--rayon);box-shadow:var(--ombre);padding:18px}
+  .recherche{margin-top:-70px;position:relative;z-index:3}
+  .champs{display:grid;grid-template-columns:1fr auto 1fr;gap:10px;align-items:end}
+  .etiquette{display:block;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--doux);margin-bottom:6px}
+  select,input[type=text],input[type=tel]{width:100%;border:1.5px solid var(--bord);background:#fff;border-radius:12px;padding:12px;font-size:16px;outline:none}
+  select:focus,input:focus{border-color:var(--c1);box-shadow:0 0 0 3px color-mix(in srgb,var(--c1) 18%,transparent)}
+  .inverser{width:44px;height:46px;border-radius:12px;border:1.5px solid var(--bord);background:#fff;cursor:pointer;font-size:18px}
+  .jours{display:flex;gap:8px;overflow-x:auto;padding:4px 2px 6px;scrollbar-width:none;margin-top:14px}
+  .jours::-webkit-scrollbar{display:none}
+  .jour{flex:none;min-width:64px;border:1.5px solid var(--bord);background:#fff;border-radius:14px;padding:8px 6px;text-align:center;cursor:pointer}
+  .jour b{display:block;font-size:20px;line-height:1.1}
+  .jour small{display:block;font-size:11px;color:var(--doux);text-transform:uppercase}
+  .jour[aria-pressed=true]{background:var(--c1);color:#fff;border-color:var(--c1)}
+  .jour[aria-pressed=true] small{color:rgba(255,255,255,.8)}
+
+  .bouton{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:0;border-radius:14px;padding:14px 18px;background:var(--c1);color:#fff;font-weight:700;cursor:pointer;text-decoration:none;font-size:16px}
+  .bouton.plein{width:100%}
+  .bouton.jaune{background:var(--c2);color:#111}
+  .bouton:disabled{opacity:.5;cursor:not-allowed}
+  .mt{margin-top:14px}
+
+  section.ecran{margin-top:0}
+  .etape-titre{display:flex;align-items:center;gap:10px;margin:22px 0 14px}
+  .retour{width:40px;height:40px;border-radius:50%;border:1.5px solid var(--bord);background:#fff;cursor:pointer;font-size:18px;flex:none}
+  .trajet-resume{font-weight:800;font-size:18px}
+  h2{font-size:20px;margin:0 0 12px;letter-spacing:-.01em}
+  .doux{color:var(--doux)}.petit{font-size:13px}
+
+  .depart{display:grid;grid-template-columns:auto 1fr auto;gap:14px;align-items:center;cursor:pointer;border:2px solid transparent;transition:border-color .15s,transform .1s}
+  .depart:active{transform:scale(.99)}
+  .depart:hover{border-color:color-mix(in srgb,var(--c1) 30%,transparent)}
+  .depart+.depart{margin-top:10px}
+  .depart .heure{font-size:26px;font-weight:800;letter-spacing:-.02em}
+  .depart .prix{font-weight:800;font-size:18px;text-align:right;white-space:nowrap}
+  .depart .prix small{display:block;font-weight:500;color:var(--doux);font-size:12px}
+  .pastille{display:inline-block;font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px;background:#dcfce7;color:var(--ok)}
+  .pastille.peu{background:#fef3c7;color:var(--attention)}
+  .pastille.plein{background:#f1f5f9;color:var(--doux)}
+  .depart.inactif{opacity:.55;cursor:default}
+  .depart.inactif:hover{border-color:transparent}
+  .vide{text-align:center;padding:30px 18px;color:var(--doux)}
+  .charge{display:inline-block;width:26px;height:26px;border:3px solid var(--bord);border-top-color:var(--c1);border-radius:50%;animation:t 1s linear infinite}
+  @keyframes t{to{transform:rotate(360deg)}}
+
+  .recap{display:grid;grid-template-columns:1fr auto;gap:8px 12px;font-size:15px;margin:4px 0 2px}
+  .recap dt{color:var(--doux);margin:0}.recap dd{margin:0;font-weight:700;text-align:right}
+  .collant{position:sticky;bottom:0;z-index:5;background:linear-gradient(180deg,transparent,var(--fond) 30%);padding:18px 0 14px;margin-top:18px}
+  .collant .carte{display:flex;align-items:center;gap:12px;padding:12px 12px 12px 18px}
+  .collant .total{font-weight:800;font-size:20px}.collant .total small{display:block;font-weight:500;color:var(--doux);font-size:12px}
+  .collant .bouton{margin-left:auto}
+  .err{color:var(--alerte);font-size:14px;margin-top:10px;min-height:18px}
+  .pied{color:var(--doux);font-size:12px;text-align:center;margin:10px 0 28px}
+  .secure{display:flex;align-items:center;justify-content:center;gap:6px;color:var(--doux);font-size:13px;margin-top:12px}
 </style>
 </head>
 <body>
 <script>window.__TOKEN__="%%TOKEN%%";</script>
-<div class="entete">
-  <h1 id="co-nom">Billetterie</h1>
-  <p id="co-ville">Achetez votre billet de car en ligne</p>
-</div>
-<div class="wrap">
-  <div id="charge" class="charge">Chargement…</div>
-  <div id="form" class="carte" style="display:none">
-    <label>Gare de départ</label>
-    <select id="depart"><option value="">— Choisir —</option></select>
-
-    <label>Gare d'arrivée</label>
-    <select id="arrivee" disabled><option value="">— Choisir le départ d'abord —</option></select>
-
-    <div class="ligne">
-      <div>
-        <label>Date du voyage</label>
-        <input type="date" id="date">
-      </div>
-      <div id="bloc-heure">
-        <label>Heure de départ</label>
-        <select id="heure" disabled><option value="">—</option></select>
-      </div>
-    </div>
-
-    <div id="dispo" class="dispo off"></div>
-
-    <label>Nom du passager</label>
-    <input id="nom" type="text" placeholder="Nom et prénom" autocomplete="name">
-
-    <label>Téléphone</label>
-    <input id="tel" type="tel" inputmode="numeric" placeholder="Ex. 70000000" autocomplete="tel">
-
-    <div class="err" id="err"></div>
-    <button class="btn" id="payer" disabled>Choisir un trajet</button>
-    <div class="barre">🔒 Paiement sécurisé par <b>SAS&nbsp;Pay</b> (Orange / Moov Money)</div>
-  </div>
-  <div class="pied">Après paiement, votre billet avec QR code s'affiche et se télécharge sur ce téléphone.</div>
-</div>
+<main id="app"><div class="vide" style="padding-top:80px"><span class="charge"></span></div></main>
 
 <script>
-const token = (window.__TOKEN__ && window.__TOKEN__ !== '%%TOKEN%%')
-  ? window.__TOKEN__
-  : location.pathname.replace(/^\/+/, '').split('/')[0];
-const $ = (id) => document.getElementById(id);
-let trajets = [], choisi = null;
-
+const token = (window.__TOKEN__ && window.__TOKEN__ !== '%%TOKEN%%') ? window.__TOKEN__ : location.pathname.replace(/^\/+/, '').split('/')[0];
+const app = document.getElementById('app');
 const fcfa = (n) => new Intl.NumberFormat('fr-FR').format(Math.round(Number(n) || 0)) + ' F';
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+const JOURS = ['Dim','Lun','Mar','Mer','Jeu','Ven','Sam'], MOIS = ['jan','fév','mar','avr','mai','juin','juil','aoû','sep','oct','nov','déc'];
 
-function majDate() {
-  const d = $('date'); const t = new Date(); t.setMinutes(t.getMinutes() - t.getTimezoneOffset());
-  d.min = t.toISOString().slice(0, 10); if (!d.value) d.value = d.min;
+let CO = null, TRAJETS = [], etat = { dep: '', arr: '', date: null, trajet: null, heure: null, prix: 0 };
+
+function initiales(nom){ return (nom||'?').split(/\s+/).filter(Boolean).slice(0,2).map(m=>m[0]).join('').toUpperCase() || 'CIE'; }
+function entete(sous){
+  return `<header class="entete"><div class="bande"></div><div class="conteneur">
+    <div class="barre"><div class="logo">${esc(initiales(CO.nom))}</div>
+      <div><div class="nom">${esc(CO.nom)}</div><div class="slogan">Billets de car en ligne</div></div></div>
+    <h1 class="accroche">Voyagez <em>serein</em>,<br>payez en ligne.</h1>
+    <p class="sous">${esc(sous || 'Choisissez votre trajet, réglez par Orange Money ou Moov Money, et recevez votre billet avec QR code.')}</p>
+  </div></header>`;
 }
 
-async function charger() {
-  try {
-    const r = await fetch(`/api/${token}/offre`);
-    if (!r.ok) throw 0;
-    const o = await r.json();
-    $('co-nom').textContent = o.compagnie.nom || 'Billetterie';
-    $('co-ville').textContent = o.compagnie.ville ? ('Billets de car — ' + o.compagnie.ville) : 'Achetez votre billet de car en ligne';
-    document.title = (o.compagnie.nom || 'Billetterie') + ' — Billets';
-    trajets = o.trajets || [];
-    const departs = [...new Map(trajets.map(t => [t.depart_id, t])).values()];
-    const sel = $('depart');
-    departs.forEach(t => { const op = document.createElement('option'); op.value = t.depart_id; op.textContent = t.depart + (t.depart_ville ? ` (${t.depart_ville})` : ''); sel.appendChild(op); });
-    majDate();
-    $('charge').style.display = 'none';
-    $('form').style.display = 'block';
-  } catch (e) {
-    $('charge').innerHTML = "Cette page de billetterie n'existe pas ou la vente en ligne est désactivée.";
+async function charger(){
+  try{
+    const r = await fetch(`/api/${token}/offre`); if(!r.ok) throw 0;
+    const o = await r.json(); CO = o.compagnie; TRAJETS = o.trajets || [];
+    document.title = CO.nom + ' — Billets de car';
+    ecranRecherche();
+  }catch(e){
+    app.innerHTML = `<div class="conteneur"><div class="vide" style="padding-top:90px">Cette billetterie n'existe pas ou la vente en ligne est désactivée.</div></div>`;
   }
 }
 
-$('depart').addEventListener('change', () => {
-  const dep = Number($('depart').value);
-  const arr = $('arrivee'); arr.innerHTML = '<option value="">— Choisir —</option>'; arr.disabled = !dep;
-  trajets.filter(t => t.depart_id === dep).forEach(t => {
-    const op = document.createElement('option'); op.value = t.arrivee_id;
-    op.textContent = `${t.arrivee}${t.arrivee_ville ? ` (${t.arrivee_ville})` : ''} — ${fcfa(t.prix)}`;
-    arr.appendChild(op);
+/* ---------- Écran 1 : recherche ---------- */
+function ecranRecherche(){
+  const departs = [...new Map(TRAJETS.map(t=>[t.depart_id,t])).values()];
+  const optD = departs.map(t=>`<option value="${t.depart_id}">${esc(t.depart)}${t.depart_ville?` (${esc(t.depart_ville)})`:''}</option>`).join('');
+  app.innerHTML = entete() + `<div class="conteneur"><section class="carte recherche">
+    <div class="champs">
+      <div><label class="etiquette" for="dep">Départ</label>
+        <select id="dep"><option value="">— Ville —</option>${optD}</select></div>
+      <button class="inverser" id="inv" title="Inverser" aria-label="Inverser">⇄</button>
+      <div><label class="etiquette" for="arr">Arrivée</label>
+        <select id="arr" disabled><option value="">— Choisir le départ —</option></select></div>
+    </div>
+    <div class="jours" id="jours"></div>
+    <button class="bouton plein jaune mt" id="go" disabled>Rechercher les départs</button>
+  </section>
+  <p class="secure">🔒 Paiement sécurisé — Orange Money / Moov Money</p>
+  </div>`;
+
+  const dep = document.getElementById('dep'), arr = document.getElementById('arr'), go = document.getElementById('go');
+  // jours : 12 prochains
+  const js = document.getElementById('jours'); const auj = new Date(); auj.setHours(0,0,0,0);
+  if(!etat.date) etat.date = new Date(auj);
+  for(let i=0;i<12;i++){ const d = new Date(auj); d.setDate(d.getDate()+i);
+    const b = document.createElement('button'); b.className='jour'; b.type='button';
+    b.innerHTML = `<small>${i===0?"Auj.":JOURS[d.getDay()]}</small><b>${d.getDate()}</b><small>${MOIS[d.getMonth()]}</small>`;
+    b.setAttribute('aria-pressed', sameDay(d, etat.date));
+    b.onclick = ()=>{ etat.date = d; [...js.children].forEach(x=>x.setAttribute('aria-pressed','false')); b.setAttribute('aria-pressed','true'); maj(); };
+    js.appendChild(b);
+  }
+  function remplirArr(){
+    const d = Number(dep.value); arr.innerHTML = '<option value="">— Ville —</option>'; arr.disabled = !d; etat.dep = d;
+    TRAJETS.filter(t=>t.depart_id===d).forEach(t=>{ const o=document.createElement('option'); o.value=t.arrivee_id; o.textContent = `${t.arrivee}${t.arrivee_ville?` (${t.arrivee_ville})`:''}`; arr.appendChild(o); });
+    etat.arr=''; maj();
+  }
+  function maj(){ etat.arr = Number(arr.value)||''; go.disabled = !(etat.dep && etat.arr && etat.date); }
+  dep.onchange = remplirArr; arr.onchange = maj;
+  document.getElementById('inv').onclick = ()=>{ // inverser départ ↔ arrivée si le trajet inverse existe
+    const d = Number(dep.value), a = Number(arr.value);
+    if(!d || !a || !TRAJETS.find(t=>t.depart_id===a && t.arrivee_id===d)) return;
+    dep.value = a; remplirArr();
+    setTimeout(()=>{ arr.value = d; maj(); }, 0);
+  };
+  go.onclick = ecranDeparts;
+}
+function sameDay(a,b){ return a.getFullYear()===b.getFullYear() && a.getMonth()===b.getMonth() && a.getDate()===b.getDate(); }
+function isoDate(d){ const x=new Date(d); x.setMinutes(x.getMinutes()-x.getTimezoneOffset()); return x.toISOString().slice(0,10); }
+
+/* ---------- Écran 2 : départs ---------- */
+async function ecranDeparts(){
+  const t = TRAJETS.find(x=>x.depart_id===etat.dep && x.arrivee_id===etat.arr); etat.trajet = t;
+  const dstr = etat.date.toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'});
+  app.innerHTML = `<div class="conteneur">
+    <div class="etape-titre"><button class="retour" id="back">←</button>
+      <div><div class="trajet-resume">${esc(t.depart)} → ${esc(t.arrivee)}</div><div class="doux petit">${esc(dstr)}</div></div></div>
+    <div id="liste"><div class="vide"><span class="charge"></span></div></div>
+  </div>`;
+  document.getElementById('back').onclick = ecranRecherche;
+  const hors = (t.horaires && t.horaires.length) ? t.horaires : [''];
+  const liste = document.getElementById('liste');
+  const dispos = await Promise.all(hors.map(h=>fetch(`/api/${token}/dispo?`+new URLSearchParams({depart:t.depart_id,arrivee:t.arrivee_id,date:isoDate(etat.date),heure:h})).then(r=>r.json()).then(d=>d.restantes||0).catch(()=>0)));
+  liste.innerHTML = hors.map((h,i)=>{
+    const n = dispos[i]; const plein = n<=0; const peu = n>0 && n<=5;
+    const past = plein?'<span class="pastille plein">Complet</span>':`<span class="pastille${peu?' peu':''}">${n} place${n>1?'s':''}</span>`;
+    return `<div class="carte depart${plein?' inactif':''}" data-h="${esc(h)}" data-plein="${plein}">
+      <div class="heure">${esc(h||'—')}</div>
+      <div>${esc(t.depart)} → ${esc(t.arrivee)}<br>${past}</div>
+      <div class="prix">${fcfa(t.prix)}<small>par place</small></div></div>`;
+  }).join('') || `<div class="vide">Aucun départ pour cette date.</div>`;
+  liste.querySelectorAll('.depart').forEach(el=>{ if(el.dataset.plein==='true') return;
+    el.onclick = ()=>{ etat.heure = el.dataset.h; etat.prix = t.prix; ecranPaiement(); };
   });
-  choisi = null; majHeure(); majDispo();
-});
-$('arrivee').addEventListener('change', () => { majHeure(); majDispo(); });
-$('date').addEventListener('change', majDispo);
-$('heure').addEventListener('change', majDispo);
-
-function trajetChoisi() {
-  const dep = Number($('depart').value), arr = Number($('arrivee').value);
-  return trajets.find(t => t.depart_id === dep && t.arrivee_id === arr) || null;
-}
-function majHeure() {
-  const t = trajetChoisi(); const h = $('heure');
-  h.innerHTML = ''; const hors = (t && t.horaires) || [];
-  if (!hors.length) { h.innerHTML = '<option value="">Au choix</option>'; h.disabled = true; }
-  else { h.disabled = false; h.innerHTML = '<option value="">— Heure —</option>'; hors.forEach(x => { const o = document.createElement('option'); o.value = x; o.textContent = x; h.appendChild(o); }); }
 }
 
-let tDispo = 0;
-async function majDispo() {
-  clearTimeout(tDispo);
-  const t = trajetChoisi(); const box = $('dispo'); const btn = $('payer');
-  choisi = t;
-  if (!t) { box.className = 'dispo off'; btn.disabled = true; btn.textContent = 'Choisir un trajet'; return; }
-  const hors = (t.horaires || []); const heure = $('heure').value;
-  if (hors.length && !heure) { box.className = 'dispo off'; btn.disabled = true; btn.textContent = 'Choisir l\'heure'; return; }
-  btn.textContent = `Payer ${fcfa(t.prix)}`;
-  tDispo = setTimeout(async () => {
-    try {
-      const q = new URLSearchParams({ depart: t.depart_id, arrivee: t.arrivee_id, date: $('date').value, heure });
-      const r = await fetch(`/api/${token}/dispo?` + q); const d = await r.json();
-      const n = d.restantes || 0;
-      if (n <= 0) { box.className = 'dispo plein'; box.textContent = 'Départ complet pour cette date/heure'; btn.disabled = true; }
-      else { box.className = 'dispo'; box.textContent = `${n} place${n > 1 ? 's' : ''} restante${n > 1 ? 's' : ''}`; btn.disabled = false; }
-    } catch (e) { box.className = 'dispo off'; btn.disabled = false; }
-  }, 150);
+/* ---------- Écran 3 : passager + paiement ---------- */
+function ecranPaiement(){
+  const t = etat.trajet; const dstr = etat.date.toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'});
+  app.innerHTML = `<div class="conteneur">
+    <div class="etape-titre"><button class="retour" id="back">←</button><h2 style="margin:0">Votre billet</h2></div>
+    <section class="carte">
+      <dl class="recap">
+        <dt>Compagnie</dt><dd>${esc(CO.nom)}</dd>
+        <dt>Trajet</dt><dd>${esc(t.depart)} → ${esc(t.arrivee)}</dd>
+        <dt>Date</dt><dd>${esc(dstr)}</dd>
+        ${etat.heure?`<dt>Départ</dt><dd>${esc(etat.heure)}</dd>`:''}
+      </dl>
+    </section>
+    <section class="carte mt">
+      <label class="etiquette" for="nom">Nom du passager</label>
+      <input id="nom" type="text" placeholder="Nom et prénom" autocomplete="name">
+      <label class="etiquette mt" for="tel">Téléphone</label>
+      <input id="tel" type="tel" inputmode="numeric" placeholder="Ex. 70 00 00 00" autocomplete="tel">
+      <div class="err" id="err"></div>
+    </section>
+    <div class="collant"><div class="carte">
+      <div class="total">${fcfa(etat.prix)}<small>1 place</small></div>
+      <button class="bouton jaune" id="pay">Payer</button>
+    </div></div>
+    <p class="pied">Après paiement, votre billet avec QR code s'affiche et se télécharge sur ce téléphone.</p>
+  </div>`;
+  document.getElementById('back').onclick = ecranDeparts;
+  document.getElementById('pay').onclick = payer;
 }
 
-$('payer').addEventListener('click', async () => {
-  const t = trajetChoisi(); if (!t) return;
-  const nom = $('nom').value.trim(), tel = $('tel').value.replace(/[^0-9]/g, '');
-  const err = $('err'); err.textContent = '';
-  if (nom.length < 2) { err.textContent = 'Entrez le nom du passager.'; return; }
-  if (tel.length < 8) { err.textContent = 'Entrez un numéro de téléphone valide.'; return; }
-  const btn = $('payer'); btn.disabled = true; const avant = btn.textContent; btn.textContent = 'Redirection vers le paiement…';
-  try {
-    const r = await fetch(`/api/${token}/payer`, {
-      method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ depart: t.depart_id, arrivee: t.arrivee_id, date: $('date').value, heure: $('heure').value, nom, tel }),
-    });
-    const d = await r.json();
-    if (!r.ok || !d.url) throw new Error(d.erreur || 'Paiement impossible.');
+async function payer(){
+  const t = etat.trajet; const nom = document.getElementById('nom').value.trim();
+  const tel = document.getElementById('tel').value.replace(/[^0-9]/g,''); const err = document.getElementById('err'); err.textContent='';
+  if(nom.length<2){ err.textContent='Entrez le nom du passager.'; return; }
+  if(tel.length<8){ err.textContent='Entrez un numéro de téléphone valide.'; return; }
+  const btn = document.getElementById('pay'); btn.disabled=true; btn.textContent='Redirection…';
+  try{
+    const r = await fetch(`/api/${token}/payer`,{method:'POST',headers:{'content-type':'application/json'},
+      body:JSON.stringify({depart:t.depart_id,arrivee:t.arrivee_id,date:isoDate(etat.date),heure:etat.heure||'',nom,tel})});
+    const d = await r.json(); if(!r.ok || !d.url) throw new Error(d.erreur||'Paiement impossible.');
     location.href = d.url;
-  } catch (e) { err.textContent = e.message || 'Erreur. Réessayez.'; btn.disabled = false; btn.textContent = avant; }
-});
+  }catch(e){ err.textContent = e.message||'Erreur. Réessayez.'; btn.disabled=false; btn.textContent='Payer'; }
+}
 
 charger();
 </script>

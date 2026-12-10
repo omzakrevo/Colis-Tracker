@@ -127,20 +127,23 @@ function pageTicket(ref, etat, qrSvg) {
       <script>setTimeout(function(){ location.reload(); }, 4000);</script>`;
   return `<!doctype html><html lang="fr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Mon billet — Tchi</title>
+<meta name="theme-color" content="#1e3a8a">
+<title>Mon billet — ${esc((etat && etat.compagnie) || 'Billet')}</title>
 <style>
-  :root{--v:#1f6feb;--ok:#15b886;--warn:#f0526b;--bg:#eef2f8;--card:#fff;--tx:#0f1b2d;--gris:#64748b}
+  :root{--c1:#1e3a8a;--c2:#facc15;--ok:#15803d;--warn:#b91c1c;--att:#b45309;--bg:#f4f6fb;--card:#fff;--tx:#0f172a;--gris:#64748b;--bord:#e2e8f0}
   *{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--tx);padding:16px}
-  .carte{max-width:420px;margin:24px auto;background:var(--card);border-radius:20px;box-shadow:0 10px 30px rgba(31,111,235,.12);padding:24px;text-align:center}
-  .badge{display:inline-block;padding:8px 16px;border-radius:999px;font-weight:700;margin-bottom:16px;background:#eef}
-  .badge.ok{background:rgba(21,184,134,.12);color:var(--ok)}
-  .badge.warn{background:rgba(240,82,107,.12);color:var(--warn)}
-  .qr{margin:8px auto 4px;width:220px;height:220px}.qr svg{width:100%;height:100%}
-  .num{font-weight:800;letter-spacing:1px;font-size:18px;margin:4px 0 16px}
+  .carte{max-width:420px;margin:22px auto;background:var(--card);border-radius:20px;box-shadow:0 1px 2px rgba(15,23,42,.06),0 10px 30px rgba(15,23,42,.08);padding:0 24px 24px;text-align:center;overflow:hidden;position:relative}
+  .carte::before{content:"";position:absolute;left:0;right:0;top:0;height:5px;background:linear-gradient(90deg,#14b53a 0 33.3%,#fcd116 33.3% 66.6%,#ce1126 66.6%)}
+  .carte>*{padding-top:0}.carte .badge{margin-top:24px}
+  .badge{display:inline-block;padding:8px 16px;border-radius:999px;font-weight:700;margin-bottom:16px;background:#eef2ff;color:var(--c1)}
+  .badge.ok{background:#dcfce7;color:var(--ok)}
+  .badge.warn{background:#fef3c7;color:var(--att)}
+  .qr{margin:8px auto 4px;width:220px;height:220px;padding:10px;border:1.5px solid var(--bord);border-radius:16px}.qr svg{width:100%;height:100%}
+  .num{font-weight:800;letter-spacing:1px;font-size:18px;margin:4px 0 16px;color:var(--c1)}
   .lignes{text-align:left;border-top:1px dashed #d9e1ec;padding-top:14px}
   .lignes>div{display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid #f1f4f9}
   .lignes span{color:var(--gris)}.lignes b{text-align:right}
-  .btn{margin-top:20px;width:100%;padding:14px;border:0;border-radius:14px;background:var(--v);color:#fff;font-size:16px;font-weight:700}
+  .btn{margin-top:20px;width:100%;padding:14px;border:0;border-radius:14px;background:var(--c2);color:#111;font-size:16px;font-weight:800}
   .aide{color:var(--gris);font-size:13px;margin-top:14px}
   @media print{body{background:#fff}.carte{box-shadow:none}.btn{display:none}}
 </style></head><body><div class="carte">${corps}</div></body></html>`;
