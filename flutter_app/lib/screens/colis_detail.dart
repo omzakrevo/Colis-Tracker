@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:signature/signature.dart';
 
+import '../core/bagage.dart';
 import '../core/format.dart';
 import '../core/theme.dart';
 import '../data/models.dart';
@@ -262,10 +263,18 @@ class ColisDetailScreen extends ConsumerWidget {
                   label: const Text('Ticket client'),
                 ),
                 OutlinedButton.icon(
-                  onPressed: () =>
-                      avecMessage(context, () => imprimerEtiquette(c, company)),
-                  icon: const Icon(Icons.label_rounded),
-                  label: const Text('Étiquette colis'),
+                  onPressed: () => avecMessage(
+                    context,
+                    () => estBagage(c)
+                        ? imprimerEtiquetteBagage(c, company)
+                        : imprimerEtiquette(c, company),
+                  ),
+                  icon: Icon(
+                    estBagage(c) ? Icons.luggage_rounded : Icons.label_rounded,
+                  ),
+                  label: Text(
+                    estBagage(c) ? 'Étiquette bagage' : 'Étiquette colis',
+                  ),
                 ),
                 OutlinedButton.icon(
                   onPressed: () =>

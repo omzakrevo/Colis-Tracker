@@ -122,6 +122,17 @@ class BilletDetailScreen extends ConsumerWidget {
                     icon: const Icon(Icons.print_rounded),
                     label: const Text('Billet A4'),
                   ),
+                  if (!t.annule &&
+                      me != null &&
+                      !me.isConvoyeur &&
+                      !me.isComptable)
+                    FilledButton.tonalIcon(
+                      onPressed: () => context.push(
+                        '/bagages?billet=${Uri.encodeComponent(t.numero)}',
+                      ),
+                      icon: const Icon(Icons.luggage_rounded),
+                      label: const Text('Bagages'),
+                    ),
                   if (peutAnnuler)
                     OutlinedButton.icon(
                       style: OutlinedButton.styleFrom(

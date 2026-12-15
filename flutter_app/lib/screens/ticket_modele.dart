@@ -1,6 +1,7 @@
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
+import '../core/bagage.dart';
 import '../core/format.dart';
 import '../data/models.dart';
 import 'receipt.dart' show pdfTexte;
@@ -428,6 +429,62 @@ pw.Widget etiquetteColis(
       m.qr(c.numero),
       pw.SizedBox(height: m.v(2)),
       m.centreAjuste(c.numero, 15),
+    ],
+  );
+}
+
+/// Étiquette à coller sur un bagage de passager : à l'arrivée, on scanne ce QR puis le billet du passager.
+pw.Widget etiquetteBagage(
+  Colis c,
+  CompanySettings co,
+  pw.MemoryImage? logo,
+  double k, {
+  double kv = 1,
+  String? bande,
+}) {
+  final m = _Modele(k, kv: kv);
+  return pw.Column(
+    crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+    mainAxisSize: pw.MainAxisSize.min,
+    children: [
+      if (bande != null) ...[m.bande(bande), pw.SizedBox(height: m.v(4))],
+      m.entete(co, logo, 'BAGAGE PASSAGER', svg: _svgColis),
+      m.trait(),
+      m.centreAjuste('BAGAGE ${rangBagage(c)}', 26),
+      m.texte('DESTINATION', 9, align: pw.TextAlign.center),
+      m.centreAjuste((c.gareArriveeNom ?? '—').toUpperCase(), 30),
+      m.texte(
+        'DE : ${(c.gareDepartNom ?? '—').toUpperCase()}',
+        10,
+        align: pw.TextAlign.center,
+      ),
+      m.trait(epaisseur: 1),
+      m.ligne(
+        _svgPersonne,
+        'PASSAGER',
+        c.destinataireNom.toUpperCase(),
+        tel: c.destinataireTelephone,
+      ),
+      m.ligne(_svgBus, 'BILLET', c.billetNumero ?? '—'),
+      m.ligne(
+        _svgColis,
+        'BAGAGE',
+        '${c.description}${bagageFragile(c) ? ' — FRAGILE' : ''}',
+      ),
+      if ((c.valeur ?? 0) > 0)
+        m.ligne(_svgColis, 'VALEUR', fcfa(c.valeur!)),
+      m.ligne(_svgCalendrier, 'DATE', dateFr(c.dateEnvoi)),
+      m.pointilles(),
+      m.qr(c.numero),
+      pw.SizedBox(height: m.v(2)),
+      m.centreAjuste(c.numero, 15),
+      pw.SizedBox(height: m.v(3)),
+      m.texte(
+        'À l\'arrivée, le bagage n\'est remis que sur présentation de ce billet.',
+        8.5,
+        gras: false,
+        align: pw.TextAlign.center,
+      ),
     ],
   );
 }

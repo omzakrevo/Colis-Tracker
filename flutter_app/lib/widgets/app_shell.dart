@@ -51,6 +51,12 @@ const _cloture = _Item(
   'Fin de journée',
   Icons.receipt_long_rounded,
 );
+const _bagages = _Item('/bagages', 'Bagages passagers', Icons.luggage_rounded);
+const _verifBagage = _Item(
+  '/bagages/verifier',
+  'Vérifier un bagage',
+  Icons.verified_user_rounded,
+);
 const _imprimante = _Item('/imprimante', 'Imprimante', Icons.print_rounded);
 const _bordereau = _Item('/bordereau', 'Bordereau', Icons.assignment_rounded);
 const _cars = _Item('/cars', 'Cars en route', Icons.directions_bus_rounded);
@@ -94,6 +100,8 @@ List<_Item> _menu(Profil me, [bool finance = false]) => me.isBarragiste
         ..._onglets(me, finance),
         if (me.voitBillets && !me.vendDepuisSaGare) _billets,
         if (me.peutVerifierBillets) _verifier,
+        _bagages,
+        _verifBagage,
         _bordereau,
         _cars,
         if (me.peutVendreBillets || me.peutVerifierBillets) _monnaies,
@@ -160,6 +168,8 @@ class AppShell extends ConsumerWidget {
       : path == '/billets'
       ? location.startsWith('/billets') &&
             !location.startsWith('/billets/verifier')
+      : path == '/bagages'
+      ? location == '/bagages' || location.startsWith('/bagages?')
       : path == '/rapports'
       ? location == '/rapports' ||
             (location.startsWith('/rapports/') &&
@@ -315,6 +325,7 @@ class AppShell extends ConsumerWidget {
               location.startsWith('/scanner') ||
               location.endsWith('/nouveau') ||
               location.startsWith('/billets/verifier') ||
+              location.startsWith('/bagages') ||
               me.isSuper ||
               me.isComptable ||
               me.isBarragiste ||

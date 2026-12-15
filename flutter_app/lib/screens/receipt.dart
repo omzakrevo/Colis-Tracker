@@ -158,3 +158,35 @@ Future<void> imprimerEtiquette(Colis c, CompanySettings co) async {
     onLayout: (format) => etiquettePdf(c, co, format),
   );
 }
+
+/// Étiquette autocollante d'un bagage de passager.
+Future<Uint8List> etiquetteBagagePdf(
+  Colis c,
+  CompanySettings co,
+  PdfPageFormat format,
+) {
+  final logo = pdfImage(co.logo);
+  return _document(
+    format,
+    (k, kv, bande) => etiquetteBagage(c, co, logo, k, kv: kv, bande: bande),
+    hauteurRef: 560,
+  );
+}
+
+/// Imprime l'étiquette d'un bagage (imprimante « étiquettes » si elle est réglée, sinon fenêtre d'impression).
+Future<void> imprimerEtiquetteBagage(Colis c, CompanySettings co) async {
+  if (await Imprimante.imprimerDirect(
+    RoleImprimante.colis,
+    'Bagage-${c.numero}',
+    (format) => etiquetteBagagePdf(c, co, format),
+    texte: (g, cols) => etiquetteBagageTexte(g, cols, c, co),
+    logo: co.logo,
+  )) {
+    return;
+  }
+  await Printing.layoutPdf(
+    name: 'Bagage-${c.numero}',
+    format: PdfPageFormat.roll80,
+    onLayout: (format) => etiquetteBagagePdf(c, co, format),
+  );
+}

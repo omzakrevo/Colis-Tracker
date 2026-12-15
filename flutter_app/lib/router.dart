@@ -7,6 +7,7 @@ import 'screens/bordereau.dart';
 import 'screens/cars_en_route.dart';
 import 'screens/monnaies.dart';
 import 'screens/attente.dart';
+import 'screens/bagages.dart';
 import 'screens/billet_detail.dart';
 import 'screens/billet_form.dart';
 import 'screens/billet_verif.dart';
@@ -176,6 +177,17 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: '/imprimante',
             pageBuilder: (c, s) => _page(s, const ImprimanteScreen()),
+          ),
+          GoRoute(
+            path: '/bagages',
+            pageBuilder: (c, s) => _page(
+              s,
+              BagageFormScreen(billet: s.uri.queryParameters['billet']),
+            ),
+          ),
+          GoRoute(
+            path: '/bagages/verifier',
+            pageBuilder: (c, s) => _page(s, const BagageVerifScreen()),
           ),
           GoRoute(
             path: '/billets/verifier',

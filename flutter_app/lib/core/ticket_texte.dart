@@ -2,6 +2,7 @@ import 'package:esc_pos_utils_plus/esc_pos_utils_plus.dart';
 
 import '../data/journal.dart';
 import '../data/models.dart';
+import 'bagage.dart';
 import 'format.dart';
 
 /// Tickets en TEXTE ESC/POS : quelques centaines d'octets seulement, imprimés avec les polices et le QR code
@@ -299,6 +300,32 @@ List<int> etiquetteTexte(Generator g, int cols, Colis c, CompanySettings co) =>
       d.trait();
       d.qr(c.numero);
     });
+
+/// Étiquette de bagage (texte ESC/POS).
+List<int> etiquetteBagageTexte(
+  Generator g,
+  int cols,
+  Colis c,
+  CompanySettings co,
+) => _doc(g, cols, (d) {
+  d.nomGrand(co.nom);
+  d.centre('BAGAGE PASSAGER');
+  d.trait();
+  d.centre('BAGAGE ${rangBagage(c)}', taille: PosTextSize.size2);
+  d.centre('DESTINATION');
+  d.centre(c.gareArriveeNom ?? '-', taille: PosTextSize.size2);
+  d.centre('DE : ${c.gareDepartNom ?? '-'}');
+  d.trait();
+  d.champ('PASSAGER', c.destinataireNom);
+  d.telGrand(c.destinataireTelephone);
+  d.champ('BILLET', c.billetNumero ?? '-');
+  d.champ('BAGAGE', '${c.description}${bagageFragile(c) ? ' - FRAGILE' : ''}');
+  if ((c.valeur ?? 0) > 0) d.champ('VALEUR', _fcfa(c.valeur!));
+  d.champ('DATE', dateFr(c.dateEnvoi));
+  d.trait();
+  d.qr(c.numero);
+  d.centre('Remis uniquement sur presentation du billet');
+});
 
 /// Ticket d'essai.
 List<int> testTexte(

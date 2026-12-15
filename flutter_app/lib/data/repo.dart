@@ -511,6 +511,73 @@ class Repo {
     );
   }
 
+  // ── Bagages des passagers ─────────────────────────────
+  // Un bagage est un colis rattaché à un billet (billet_numero) et dont les notes commencent par « BAGAGE i/n ».
+  // Il réutilise tout le circuit des colis (hors ligne, chargement, arrivée, retrait) sans changer la base.
+
+  /// Billet de voyage retrouvé par son numéro (QR du ticket), sans le compter comme une vérification.
+  static Future<Ticket?> ticketParNumero(String numero) async {
+    final n = numero.trim().toUpperCase();
+    if (n.isEmpty) return null;
+    try {
+      final r = await _db
+          .from('tickets_detail')
+          .select()
+          .eq('numero', n)
+          .maybeSingle()
+          .reseau(_delaiLecture);
+      if (r != null) return Ticket.fromJson(r);
+    } catch (e) {
+      if (!estErreurReseau(e)) rethrow;
+    }
+    // Hors ligne (ou billet vendu sur cet appareil et pas encore envoyé) : copie locale.
+    final ops = await Outbox.pending();
+    final locaux = Outbox.appliquerTickets(
+      const [],
+      ops,
+      garesNoms: await _garesNoms(),
+    );
+    final copie = await LocalStore.read('tickets_list');
+    final tous = [
+      ...locaux,
+      if (copie != null) ..._maps(copie).map(Ticket.fromJson),
+    ];
+    return tous.where((t) => t.numero.toUpperCase() == n).firstOrNull;
+  }
+
+  /// Bagages enregistrés pour un billet.
+  static Future<List<Colis>> bagagesDuBillet(String numero) async {
+    final n = numero.trim().toUpperCase();
+    final rows = await _db
+        .from('colis_detail')
+        .select()
+        .eq('billet_numero', n)
+        .like('notes', 'BAGAGE%')
+        .order('id')
+        .reseau(_delaiLecture);
+    return _maps(rows).map(Colis.fromJson).toList();
+  }
+
+  /// Remet un bagage à son passager : fait avancer le statut jusqu'à « Arrivé » si besoin, puis le retrait.
+  /// Renvoie vrai si tout est passé en ligne (faux = gardé sur l'appareil, envoyé au retour d'internet).
+  static Future<bool> remettreBagage(Colis c, {String? piece}) async {
+    const suite = ['enregistre', 'charge', 'en_route', 'arrive'];
+    var enLigne = true;
+    var i = suite.indexOf(c.statut);
+    if (i < 0) throw 'Ce bagage est déjà ${c.statut == 'retire' ? 'remis' : 'annulé'}.';
+    while (i < suite.length - 1) {
+      i++;
+      enLigne &= await changerStatut(c.id, suite[i], 'Bagage vérifié à l\'arrivée');
+    }
+    enLigne &= await retirer(
+      c.id,
+      nom: c.destinataireNom,
+      telephone: c.destinataireTelephone,
+      piece: piece,
+    );
+    return enLigne;
+  }
+
   // ── Billets de transport ──────────────────────────────
   static Future<List<Ticket>> listTickets() async {
     final base = await _lire<List<Ticket>>(
