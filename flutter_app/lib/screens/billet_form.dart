@@ -87,8 +87,13 @@ class _BilletFormScreenState extends ConsumerState<BilletFormScreen> {
       heure.text = t.horaires.first;
   }
 
-  /// Vrai si, pour la date du voyage fixée à aujourd'hui, l'heure « HH:MM » est déjà passée.
-  /// On ne peut plus vendre un départ dont l'heure est dépassée (ex. à 10 h, le 7 h est fermé).
+  /// Marge après l'heure de départ pendant laquelle on peut encore vendre.
+  /// Les cars partent rarement pile à l'heure : on laisse 30 min pour les retardataires.
+  static const _margeDepart = Duration(minutes: 30);
+
+  /// Vrai si, pour la date du voyage fixée à aujourd'hui, l'heure « HH:MM » est passée
+  /// depuis plus de 30 min. On ne peut plus vendre un départ fermé (ex. à 18 h 40, le 18 h
+  /// est fermé), mais on garde une marge pour les ventes de dernière minute (ex. à 18 h 20).
   bool _heurePassee(String h) {
     final maintenant = Horloge.maintenant();
     final auj = maintenant.year == date.year && maintenant.month == date.month && maintenant.day == date.day;
@@ -96,7 +101,7 @@ class _BilletFormScreenState extends ConsumerState<BilletFormScreen> {
     final m = RegExp(r'^(\d{1,2}):(\d{2})').firstMatch(h.trim());
     if (m == null) return false;
     final dep = DateTime(date.year, date.month, date.day, int.parse(m.group(1)!), int.parse(m.group(2)!));
-    return dep.isBefore(maintenant);
+    return dep.add(_margeDepart).isBefore(maintenant);
   }
 
   @override
