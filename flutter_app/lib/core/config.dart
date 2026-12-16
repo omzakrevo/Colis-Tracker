@@ -25,4 +25,11 @@ class AppConfig {
   /// Domaine technique des comptes : la connexion se fait par « username »,
   /// Supabase Auth reçoit `<username>@vipcolis.app`.
   static const emailDomain = 'vipcolis.app';
+
+  /// Compte de démonstration (compagnie fictive « VIP Colis — FORMATION »).
+  /// Utilisé par la route web `/demo` pour une connexion en un clic afin de
+  /// faire essayer l'application. Données fictives, sans danger : ce compte ne
+  /// voit que la compagnie de formation, jamais les données d'un vrai client.
+  static const demoIdentifiant = 'formation.admin';
+  static const demoMotDePasse = 'VipColisDemo2026';
 }

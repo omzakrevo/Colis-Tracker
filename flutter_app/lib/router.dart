@@ -16,6 +16,7 @@ import 'screens/colis_detail.dart';
 import 'screens/colis_form.dart';
 import 'screens/colis_list.dart';
 import 'screens/dashboard.dart';
+import 'screens/demo.dart';
 import 'screens/entreprises.dart';
 import 'screens/gares.dart';
 import 'screens/imprimante.dart';
@@ -73,7 +74,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       if (auth.isLoading) return null;
       final d = auth.value ?? const AuthData();
       final loc = state.matchedLocation;
-      const publiques = ['/login'];
+      const publiques = ['/login', '/demo'];
       final p = d.profil;
       if (p == null) return publiques.contains(loc) ? null : '/login';
       if (p.isSuper)
@@ -128,6 +129,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/login',
         pageBuilder: (c, s) => _page(s, const LoginScreen()),
+      ),
+      GoRoute(
+        path: '/demo',
+        pageBuilder: (c, s) => _page(s, const DemoScreen()),
       ),
       GoRoute(
         path: '/attente',
