@@ -413,7 +413,7 @@ class _BilletFormScreenState extends ConsumerState<BilletFormScreen> {
         err = 'Touchez la destination du passager';
       } else if (arrivee == depart) {
         err = 'La destination doit différer du départ';
-      } else if (heure.text.trim().isEmpty) {
+      } else if ((_trajet?.horaires.isNotEmpty ?? false) && heure.text.trim().isEmpty) {
         err = 'Choisissez l\'heure de départ';
       } else if (_heurePassee(heure.text)) {
         err = 'Ce départ est déjà passé : choisissez une heure à venir ou une autre date.';
