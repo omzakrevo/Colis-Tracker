@@ -31,5 +31,13 @@ class AppConfig {
   /// faire essayer l'application. Données fictives, sans danger : ce compte ne
   /// voit que la compagnie de formation, jamais les données d'un vrai client.
   static const demoIdentifiant = 'formation.admin';
-  static const demoMotDePasse = 'VipColisDemo2026';
+  static const demoMotDePasse = 'Demo2026';
+
+  /// Comptes de démonstration listés en bas de l'écran de connexion du site démo
+  /// (rôle affiché, identifiant, mot de passe). Permet d'essayer chaque rôle.
+  static const demoComptes = <(String, String, String)>[
+    ('Administrateur', 'formation.admin', 'Demo2026'),
+    ('Chef de gare', 'formation.chef', 'Demo2026'),
+    ('Guichet', 'formation.guichet', 'Demo2026'),
+  ];
 }

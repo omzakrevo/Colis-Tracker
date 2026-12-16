@@ -32,9 +32,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         h.startsWith('127.');
   }
 
-  void _remplirDemo() {
-    _user.text = AppConfig.demoIdentifiant;
-    _pass.text = AppConfig.demoMotDePasse;
+  void _remplirDemo(String identifiant, String motDePasse) {
+    _user.text = identifiant;
+    _pass.text = motDePasse;
     _submit();
   }
 
@@ -255,29 +255,71 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     return form;
   }
 
-  /// Carte affichée sur le site de démonstration : identifiants prêts à l'emploi
-  /// pour que n'importe qui puisse essayer l'application tout de suite.
+  /// Carte affichée sur le site de démonstration : un compte par rôle, avec ses
+  /// identifiants prêts à l'emploi, pour essayer chaque profil de l'application.
   Widget _carteDemo() {
-    Widget ligne(String etiquette, String valeur) => Padding(
-      padding: const EdgeInsets.only(top: 4),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 92,
-            child: Text(
-              etiquette,
-              style: const TextStyle(color: Brand.muted, fontSize: 13),
-            ),
+    Widget compte(String role, String identifiant, String motDePasse) =>
+        Container(
+          margin: const EdgeInsets.only(top: 10),
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: Brand.orange.withValues(alpha: .18)),
           ),
-          Expanded(
-            child: SelectableText(
-              valeur,
-              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
-            ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                role,
+                style: const TextStyle(
+                  fontWeight: FontWeight.w800,
+                  fontSize: 13.5,
+                  color: Brand.orange,
+                ),
+              ),
+              const SizedBox(height: 6),
+              SelectableText.rich(
+                TextSpan(
+                  style: const TextStyle(fontSize: 13, color: Brand.ink),
+                  children: [
+                    const TextSpan(
+                      text: 'Identifiant : ',
+                      style: TextStyle(color: Brand.muted),
+                    ),
+                    TextSpan(
+                      text: identifiant,
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    const TextSpan(
+                      text: '\nMot de passe : ',
+                      style: TextStyle(color: Brand.muted),
+                    ),
+                    TextSpan(
+                      text: motDePasse,
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 8),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: _loading
+                      ? null
+                      : () => _remplirDemo(identifiant, motDePasse),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: Brand.orange,
+                    side: BorderSide(color: Brand.orange.withValues(alpha: .5)),
+                  ),
+                  icon: const Icon(Icons.login_rounded, size: 17),
+                  label: Text('Se connecter comme ${role.toLowerCase()}'),
+                ),
+              ),
+            ],
           ),
-        ],
-      ),
-    );
+        );
 
     return Container(
       padding: const EdgeInsets.all(16),
@@ -293,30 +335,20 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             children: [
               const Icon(Icons.science_rounded, color: Brand.orange, size: 20),
               const SizedBox(width: 8),
-              const Text(
-                'Accès de démonstration',
-                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+              const Expanded(
+                child: Text(
+                  'Accès de démonstration',
+                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+                ),
               ),
             ],
           ),
           const SizedBox(height: 4),
           const Text(
-            'Compagnie fictive, données d\'exemple. Essayez librement.',
-            style: TextStyle(color: Brand.muted, fontSize: 12.5, height: 1.3),
+            'Compagnie fictive, données d\'exemple. Choisissez un rôle et connectez-vous pour essayer.',
+            style: TextStyle(color: Brand.muted, fontSize: 12.5, height: 1.35),
           ),
-          const SizedBox(height: 10),
-          ligne('Identifiant', AppConfig.demoIdentifiant),
-          ligne('Mot de passe', AppConfig.demoMotDePasse),
-          const SizedBox(height: 12),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton.icon(
-              onPressed: _loading ? null : _remplirDemo,
-              style: FilledButton.styleFrom(backgroundColor: Brand.orange),
-              icon: const Icon(Icons.login_rounded, size: 18),
-              label: const Text('Remplir et se connecter'),
-            ),
-          ),
+          for (final c in AppConfig.demoComptes) compte(c.$1, c.$2, c.$3),
         ],
       ),
     );
