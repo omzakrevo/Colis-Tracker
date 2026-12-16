@@ -223,6 +223,8 @@ class _Contenu extends ConsumerWidget {
     final manquants = colis.where((c) => c['charge'] != true).toList();
     final verifDemarree = montes.isNotEmpty;
     final wide = MediaQuery.sizeOf(context).width >= 700;
+    final me = ref.watch(profilProvider).value;
+    final peutValiderTous = (me?.isAdmin ?? false) && pass.isNotEmpty && montes.length < pass.length;
 
     Widget stat(String t, int n, Color c, IconData i) => Container(
       width: wide ? 170 : (MediaQuery.sizeOf(context).width - 32 - 10) / 2,
@@ -276,6 +278,8 @@ class _Contenu extends ConsumerWidget {
             stat('Colis manquants', manquants.length, const Color(0xFFEA580C), Icons.report_problem_rounded),
           ],
         ),
+        const SizedBox(height: 12),
+        _Recap(ResumeDepart.de(b)),
         const SizedBox(height: 14),
         if (pass.isNotEmpty && !verifDemarree)
           _Alerte(
@@ -318,6 +322,13 @@ class _Contenu extends ConsumerWidget {
               icon: const Icon(Icons.qr_code_scanner_rounded),
               label: const Text('Vérifier les billets'),
             ),
+            if (peutValiderTous)
+              FilledButton.icon(
+                style: FilledButton.styleFrom(backgroundColor: const Color(0xFF16A34A)),
+                onPressed: () => _validerTousMontes(context, ref, b, onImprime),
+                icon: const Icon(Icons.how_to_reg_rounded),
+                label: const Text('Tous les passagers sont montés'),
+              ),
             OutlinedButton.icon(
               onPressed: () => context.push('/scanner?mode=embarquement&heure=${Uri.encodeQueryComponent('${b['heure']}')}'),
               icon: const Icon(Icons.inventory_2_rounded),
@@ -400,6 +411,46 @@ class _Alerte extends StatelessWidget {
   );
 }
 
+/// Récapitulatif du départ : passagers par destination (point 2) et sommes par mode de paiement (point 1).
+class _Recap extends StatelessWidget {
+  const _Recap(this.r);
+  final ResumeDepart r;
+  @override
+  Widget build(BuildContext context) {
+    Widget ligne(String a, String v, {bool fort = false, bool petit = false}) => Padding(
+      padding: EdgeInsets.only(left: petit ? 14 : 0, top: 3, bottom: 3),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Expanded(child: Text(a, style: TextStyle(fontWeight: fort ? FontWeight.w800 : FontWeight.w600, fontSize: petit ? 13 : 14, color: petit ? Brand.muted : null))),
+          Text(v, style: TextStyle(fontWeight: fort ? FontWeight.w900 : FontWeight.w700, fontSize: petit ? 13 : 14.5)),
+        ],
+      ),
+    );
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (r.parDestination.length > 1) ...[
+              const Text('Passagers par destination', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5, color: Brand.muted)),
+              const SizedBox(height: 2),
+              for (final e in r.parDestination) ligne(e.key, '${e.value}', petit: true),
+              const Divider(height: 18),
+            ],
+            ligne('Somme passagers', fcfa(r.sommePassagers), fort: true),
+            ligne('dont Orange Money', fcfa(r.passOrangeMoney), petit: true),
+            ligne('dont espèces', fcfa(r.passEspeces), petit: true),
+            if (r.sommeColis > 0) ligne('Somme colis', fcfa(r.sommeColis)),
+            if (r.sommeMonnaie > 0) ligne('Monnaie à rendre', fcfa(r.sommeMonnaie)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _Section extends StatelessWidget {
   const _Section(this.titre, this.couleur, this.lignes);
   final String titre;
@@ -423,6 +474,53 @@ class _Section extends StatelessWidget {
       ),
     ),
   );
+}
+
+/// Validation globale de l'embarquement, sans scan (administrateur) : quand la vérification par
+/// scan n'a pas pu se faire, l'administrateur déclare que tous les passagers du départ sont montés.
+Future<void> _validerTousMontes(
+  BuildContext context,
+  WidgetRef ref,
+  Map<String, dynamic> b,
+  VoidCallback onImprime,
+) async {
+  final pass = _liste(b['passagers']);
+  final restants = pass.where((p) => p['embarque'] != true).length;
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (c) => AlertDialog(
+      title: const Text('Tous les passagers sont montés ?'),
+      content: Text(
+        '${b['gare']} · ${b['heure']}\n\n'
+        'Sans scanner les billets, $restants passager${restants > 1 ? 's' : ''} '
+        'encore non vérifié${restants > 1 ? 's' : ''} ${restants > 1 ? 'seront marqués' : 'sera marqué'} comme monté${restants > 1 ? 's' : ''}.\n'
+        'À utiliser seulement si l\'embarquement est bien terminé.',
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(c), child: const Text('Annuler')),
+        FilledButton.icon(
+          style: FilledButton.styleFrom(backgroundColor: const Color(0xFF16A34A)),
+          onPressed: () => Navigator.pop(c, true),
+          icon: const Icon(Icons.how_to_reg_rounded),
+          label: const Text('Confirmer'),
+        ),
+      ],
+    ),
+  );
+  if (ok != true || !context.mounted) return;
+  try {
+    final n = await Repo.validerEmbarquementDepart(
+      (b['gare_id'] as num?)?.toInt(),
+      DateTime.parse('${b['jour']}'),
+      '${b['heure']}',
+    );
+    if (context.mounted) {
+      toast(context, n > 0 ? '$n passager${n > 1 ? 's' : ''} validé${n > 1 ? 's' : ''}.' : 'Tous étaient déjà montés.');
+    }
+    onImprime();
+  } catch (e) {
+    if (context.mounted) toast(context, errMsg(e), error: true);
+  }
 }
 
 /// Bordereau du départ : le chef de gare choisit (ou écrit) le convoyeur et le chauffeur, valide, et imprime.
@@ -527,10 +625,14 @@ Future<Uint8List> rapportDepartPdf(Map<String, dynamic> b, String par, DateTime 
           l('Chauffeur', '${b['chauffeur'] ?? ''}'.isEmpty ? '-' : '${b['chauffeur']}'),
           pw.Divider(),
           l('Passagers enregistrés', '${r.passagers}', t: 12),
+          if (r.parDestination.length > 1)
+            for (final e in r.parDestination) l('   ${e.key}', '${e.value}'),
           l('Colis dans le car', '${r.colis}', t: 12),
           l('Monnaies à rendre', '${r.monnaies}', t: 12),
           pw.Divider(),
           l('Somme passagers', fcfa(r.sommePassagers), t: 12),
+          l('   dont Orange Money', fcfa(r.passOrangeMoney)),
+          l('   dont espèces', fcfa(r.passEspeces)),
           l('Somme colis', fcfa(r.sommeColis), t: 12),
           l('Monnaie à donner', fcfa(r.sommeMonnaie), t: 12),
           pw.Divider(),

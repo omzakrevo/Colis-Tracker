@@ -83,8 +83,20 @@ class _BilletFormScreenState extends ConsumerState<BilletFormScreen> {
     } else if (!_prixManuel) {
       prix.text = '${t.prix.round()}';
     }
-    if (t.horaires.length == 1 && heure.text.isEmpty)
+    if (t.horaires.length == 1 && heure.text.isEmpty && !_heurePassee(t.horaires.first))
       heure.text = t.horaires.first;
+  }
+
+  /// Vrai si, pour la date du voyage fixée à aujourd'hui, l'heure « HH:MM » est déjà passée.
+  /// On ne peut plus vendre un départ dont l'heure est dépassée (ex. à 10 h, le 7 h est fermé).
+  bool _heurePassee(String h) {
+    final maintenant = Horloge.maintenant();
+    final auj = maintenant.year == date.year && maintenant.month == date.month && maintenant.day == date.day;
+    if (!auj) return false;
+    final m = RegExp(r'^(\d{1,2}):(\d{2})').firstMatch(h.trim());
+    if (m == null) return false;
+    final dep = DateTime(date.year, date.month, date.day, int.parse(m.group(1)!), int.parse(m.group(2)!));
+    return dep.isBefore(maintenant);
   }
 
   @override
@@ -401,6 +413,10 @@ class _BilletFormScreenState extends ConsumerState<BilletFormScreen> {
         err = 'Touchez la destination du passager';
       } else if (arrivee == depart) {
         err = 'La destination doit différer du départ';
+      } else if (heure.text.trim().isEmpty) {
+        err = 'Choisissez l\'heure de départ';
+      } else if (_heurePassee(heure.text)) {
+        err = 'Ce départ est déjà passé : choisissez une heure à venir ou une autre date.';
       } else if (_places?.plein ?? false) {
         err = 'Trajet plein : choisissez une autre heure ou une autre date.';
       } else if (_places != null && _nb > _places!.libres) {
@@ -525,7 +541,12 @@ class _BilletFormScreenState extends ConsumerState<BilletFormScreen> {
               runSpacing: 8,
               children: [
                 for (final h in horaires)
-                  CaseChoix(titre: h, choisi: heure.text == h, onTap: () => setState(() => heure.text = h)),
+                  CaseChoix(
+                    titre: h,
+                    choisi: heure.text == h,
+                    actif: !_heurePassee(h),
+                    onTap: () => setState(() => heure.text = h),
+                  ),
               ],
             )
           else

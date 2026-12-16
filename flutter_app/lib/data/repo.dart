@@ -1470,6 +1470,21 @@ class Repo {
     return l.first;
   }
 
+  /// Validation globale de l'embarquement d'un départ, sans scan (administrateur).
+  /// Marque comme vérifiés tous les billets non encore vérifiés du départ. Renvoie le nombre validé.
+  static Future<int> validerEmbarquementDepart(
+    int? gare,
+    DateTime jour,
+    String heure,
+  ) async {
+    Reseau.exiger();
+    final n = await _db.rpc(
+      'valider_embarquement_depart',
+      params: {'p_gare': gare, 'p_jour': _iso(jour), 'p_heure': heure},
+    );
+    return (n as num?)?.toInt() ?? 0;
+  }
+
   /// Note l'impression du rapport d'un départ (avec le convoyeur) et renvoie le bordereau à imprimer.
   static Future<Map<String, dynamic>> imprimerRapportDepart(
     int? gare,

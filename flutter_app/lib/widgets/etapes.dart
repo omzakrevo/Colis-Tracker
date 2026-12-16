@@ -373,15 +373,18 @@ class _ListeEscalesState extends State<_ListeEscales> {
 
 /// Grosse case à toucher (gare, heure…).
 class CaseChoix extends StatelessWidget {
-  const CaseChoix({super.key, required this.titre, this.sous, this.icone, required this.choisi, required this.onTap});
+  const CaseChoix({super.key, required this.titre, this.sous, this.icone, required this.choisi, required this.onTap, this.actif = true});
   final String titre;
   final String? sous;
   final IconData? icone;
   final bool choisi;
   final VoidCallback onTap;
 
+  /// `false` grise la case et empêche le clic (ex. heure de départ déjà passée).
+  final bool actif;
+
   @override
-  Widget build(BuildContext context) => _Case(titre: titre, sous: sous, icone: icone, choisi: choisi, onTap: onTap);
+  Widget build(BuildContext context) => _Case(titre: titre, sous: sous, icone: icone, choisi: choisi, onTap: onTap, actif: actif);
 }
 
 /// Cases de même largeur sur une ligne (dates, mode de paiement…).
@@ -432,22 +435,25 @@ class Bloc extends StatelessWidget {
 }
 
 class _Case extends StatelessWidget {
-  const _Case({required this.titre, this.sous, this.icone, required this.choisi, required this.onTap});
+  const _Case({required this.titre, this.sous, this.icone, required this.choisi, required this.onTap, this.actif = true});
   final String titre;
   final String? sous;
   final IconData? icone;
   final bool choisi;
   final VoidCallback onTap;
+  final bool actif;
 
   @override
-  Widget build(BuildContext context) => Material(
+  Widget build(BuildContext context) => Opacity(
+    opacity: actif ? 1 : .45,
+    child: Material(
     color: choisi ? Brand.orange : Colors.white,
     elevation: choisi ? 2 : 0,
     shadowColor: Brand.orange.withValues(alpha: .4),
     borderRadius: BorderRadius.circular(14),
     child: InkWell(
       borderRadius: BorderRadius.circular(14),
-      onTap: onTap,
+      onTap: actif ? onTap : null,
       child: Container(
         constraints: const BoxConstraints(minWidth: 84, minHeight: 48),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -480,6 +486,7 @@ class _Case extends StatelessWidget {
         ),
       ),
     ),
+  ),
   );
 }
 

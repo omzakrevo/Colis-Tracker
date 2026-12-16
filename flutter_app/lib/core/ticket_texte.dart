@@ -401,7 +401,12 @@ double _n(Object? v) => v is num ? v.toDouble() : double.tryParse('$v') ?? 0;
 class ResumeDepart {
   final int passagers, colis, monnaies;
   final double sommePassagers, sommeColis, sommeMonnaie;
-  const ResumeDepart(this.passagers, this.colis, this.monnaies, this.sommePassagers, this.sommeColis, this.sommeMonnaie);
+  // Somme des billets passagers par mode de paiement (point 1).
+  final double passOrangeMoney, passEspeces;
+  // Nombre de passagers par destination (point 2) : liste (destination, nombre), triée.
+  final List<MapEntry<String, int>> parDestination;
+  const ResumeDepart(this.passagers, this.colis, this.monnaies, this.sommePassagers, this.sommeColis, this.sommeMonnaie,
+      {this.passOrangeMoney = 0, this.passEspeces = 0, this.parDestination = const []});
 
   factory ResumeDepart.de(Map<String, dynamic> b) {
     final pass = [for (final e in (b['passagers'] as List? ?? const [])) Map<String, dynamic>.from(e as Map)];
@@ -409,13 +414,24 @@ class ResumeDepart {
       for (final e in (b['colis'] as List? ?? const [])) Map<String, dynamic>.from(e as Map),
     ].where((c) => c['charge'] == true).toList();
     final dues = pass.where((p) => _n(p['monnaie_due']) > 0).toList();
+    final om = pass.where((p) => p['mode_paiement'] == 'orange_money').fold<double>(0, (s, p) => s + _n(p['prix']));
+    final sommePass = pass.fold<double>(0, (s, p) => s + _n(p['prix']));
+    final dest = <String, int>{};
+    for (final p in pass) {
+      final d = ('${p['destination'] ?? ''}').trim().isEmpty ? 'Sans destination' : '${p['destination']}'.trim();
+      dest[d] = (dest[d] ?? 0) + 1;
+    }
+    final destTri = dest.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
     return ResumeDepart(
       pass.length,
       colis.length,
       dues.length,
-      pass.fold(0, (s, p) => s + _n(p['prix'])),
+      sommePass,
       colis.fold(0, (s, c) => s + _n(c['prix'])),
       dues.fold(0, (s, p) => s + _n(p['monnaie_due'])),
+      passOrangeMoney: om,
+      passEspeces: sommePass - om,
+      parDestination: destTri,
     );
   }
 }
@@ -440,10 +456,17 @@ List<int> rapportDepartTexte(
   d.champ('CHAUFFEUR', '${b['chauffeur'] ?? ''}'.isEmpty ? '-' : '${b['chauffeur']}');
   d.trait();
   d.champ('PASSAGERS ENREGISTRES', '${r.passagers}');
+  if (r.parDestination.length > 1) {
+    for (final e in r.parDestination) {
+      d.champ('  ${e.key}', '${e.value}');
+    }
+  }
   d.champ('COLIS DANS LE CAR', '${r.colis}');
   d.champ('MONNAIES A RENDRE', '${r.monnaies}');
   d.trait();
   d.champ('SOMME PASSAGERS', _fcfa(r.sommePassagers));
+  d.champ('  DONT ORANGE MONEY', _fcfa(r.passOrangeMoney));
+  d.champ('  DONT ESPECES', _fcfa(r.passEspeces));
   d.champ('SOMME COLIS', _fcfa(r.sommeColis));
   d.champ('MONNAIE A DONNER', _fcfa(r.sommeMonnaie));
   d.trait();

@@ -64,6 +64,7 @@ class _MonnaiesState extends ConsumerState<MonnaiesScreen> {
     );
     if (ok != true) return;
     setState(() => _busy = true);
+    Map<String, dynamic>? aImprimer;
     try {
       final t = await Repo.rembourserMonnaie(numero);
       if (!mounted) return;
@@ -75,7 +76,7 @@ class _MonnaiesState extends ConsumerState<MonnaiesScreen> {
         );
       } else {
         toast(context, 'Monnaie de ${fcfa(_n(t['monnaie_due']))} remboursée.');
-        await _imprimer(t);
+        aImprimer = t; // on imprime après avoir rafraîchi la liste (l'impression ne doit pas bloquer).
       }
       _num.clear();
       ref.read(tickProvider.notifier).bump();
@@ -85,6 +86,9 @@ class _MonnaiesState extends ConsumerState<MonnaiesScreen> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+    // Le remboursement est déjà enregistré et la liste à jour : le reçu s'imprime ensuite,
+    // sans geler l'écran (si pas d'imprimante, la boîte d'impression s'ouvre sans retarder le reste).
+    if (aImprimer != null && mounted) await _imprimer(aImprimer);
   }
 
   Future<void> _imprimer(Map<String, dynamic> t) async {
