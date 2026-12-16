@@ -35,6 +35,7 @@ class _BordereauState extends ConsumerState<BordereauScreen> {
   late DateTime _jour = widget.jour ?? DateTime.now();
   int? _gare; // administrateur : gare choisie ; les autres : leur gare (null)
   late String? _heure = widget.heure;
+  String? _agent; // chef de gare : filtre « par agent » (vendeur_id) ; null = tous
   Future<List<Map<String, dynamic>>>? _departs;
   Future<Map<String, dynamic>>? _bord;
 
@@ -74,8 +75,23 @@ class _BordereauState extends ConsumerState<BordereauScreen> {
 
   void _choisir(String h) => setState(() {
     _heure = h;
+    _agent = null;
     _bord = Repo.bordereau(_gare, _jour, h);
   });
+
+  /// Sous-bordereau d'un seul agent : ne garde que ses billets et ses colis.
+  Map<String, dynamic> _filtreAgent(Map<String, dynamic> full, String agentId) {
+    final m = Map<String, dynamic>.from(full);
+    m['passagers'] = [
+      for (final p in _liste(full['passagers']))
+        if ('${p['vendeur_id']}' == agentId) p,
+    ];
+    m['colis'] = [
+      for (final c in _liste(full['colis']))
+        if ('${c['agent_id']}' == agentId) c,
+    ];
+    return m;
+  }
 
   Future<void> _date() async {
     final d = await showDatePicker(
@@ -180,11 +196,57 @@ class _BordereauState extends ConsumerState<BordereauScreen> {
               builder: (c, s) {
                 if (s.hasError) return _Erreur(errMsg(s.error!));
                 if (!s.hasData) return const SkeletonList();
-                return _Contenu(
-                  b: s.data!,
-                  onImprime: () {
-                    if (_heure != null) _choisir(_heure!);
-                  },
+                final full = s.data!;
+                final voitTout = full['voit_tout'] == true;
+                final agents = _liste(full['agents']);
+                final b = _agent == null ? full : _filtreAgent(full, _agent!);
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (voitTout && agents.length > 1) ...[
+                      const Text(
+                        'Bordereau par agent',
+                        style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5, color: Brand.muted),
+                      ),
+                      const SizedBox(height: 6),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          ChoiceChip(
+                            selected: _agent == null,
+                            onSelected: (_) => setState(() => _agent = null),
+                            selectedColor: Brand.orange.withValues(alpha: .18),
+                            label: const Text('Tous', style: TextStyle(fontWeight: FontWeight.w700)),
+                          ),
+                          for (final a in agents)
+                            ChoiceChip(
+                              selected: _agent == '${a['id']}',
+                              onSelected: (_) => setState(() => _agent = '${a['id']}'),
+                              selectedColor: Brand.orange.withValues(alpha: .18),
+                              label: Text(
+                                '${a['nom'] ?? 'Agent'} · ${(a['nb'] as num?)?.toInt() ?? 0}',
+                                style: const TextStyle(fontWeight: FontWeight.w700),
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                    ] else if (!voitTout)
+                      const Padding(
+                        padding: EdgeInsets.only(bottom: 10),
+                        child: Text(
+                          'Mon bordereau · mes ventes',
+                          style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5, color: Brand.muted),
+                        ),
+                      ),
+                    _Contenu(
+                      b: b,
+                      onImprime: () {
+                        if (_heure != null) _choisir(_heure!);
+                      },
+                    ),
+                  ],
                 );
               },
             ),

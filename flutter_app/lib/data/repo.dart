@@ -763,6 +763,12 @@ class Repo {
   static Future<void> annulerTicket(int id) =>
       _db.rpc('annuler_ticket', params: {'p_id': id});
 
+  /// Suppression définitive d'un billet (administrateur) : retiré du système, gardé dans le journal.
+  static Future<void> supprimerTicket(int id, String motif) {
+    Reseau.exiger();
+    return _db.rpc('supprimer_ticket', params: {'p_id': id, 'p_motif': motif});
+  }
+
   /// Clients déjà connus dont le nom ou le téléphone commence par ce qui est tapé (colis et billets).
   /// Sans internet : recherche dans les colis et billets gardés sur l'appareil.
   static Future<List<ClientSuggestion>> clientsSuggestions(String terme) async {

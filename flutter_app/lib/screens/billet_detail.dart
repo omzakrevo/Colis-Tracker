@@ -40,6 +40,59 @@ class BilletDetailScreen extends ConsumerWidget {
     }
   }
 
+  /// Suppression définitive (administrateur) : le billet quitte vraiment le système (doublon…),
+  /// seule une trace reste dans le journal. Demande une confirmation et un motif.
+  Future<void> _supprimer(BuildContext context, WidgetRef ref, Ticket t) async {
+    final motif = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Supprimer définitivement ?'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Le billet ${t.numero} sera retiré du système. '
+              'Une copie reste dans le journal des suppressions. Action irréversible.',
+            ),
+            const SizedBox(height: 14),
+            TextField(
+              controller: motif,
+              textCapitalization: TextCapitalization.sentences,
+              decoration: const InputDecoration(
+                labelText: 'Motif (ex. doublon)',
+                prefixIcon: Icon(Icons.edit_note_rounded),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Non'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Supprimer'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      await Repo.supprimerTicket(t.id, motif.text.trim());
+      ref.read(tickProvider.notifier).bump();
+      if (context.mounted) {
+        toast(context, 'Billet supprimé.');
+        context.go('/billets');
+      }
+    } catch (e) {
+      if (context.mounted) toast(context, errMsg(e), error: true);
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final value = ref.watch(ticketProvider(id));
@@ -141,6 +194,16 @@ class BilletDetailScreen extends ConsumerWidget {
                       onPressed: () => _annuler(context, ref, t),
                       icon: const Icon(Icons.cancel_outlined),
                       label: const Text('Annuler'),
+                    ),
+                  if (me != null && (me.isAdmin || me.isSuper))
+                    OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.red,
+                        side: const BorderSide(color: Colors.red),
+                      ),
+                      onPressed: () => _supprimer(context, ref, t),
+                      icon: const Icon(Icons.delete_forever_rounded),
+                      label: const Text('Supprimer'),
                     ),
                 ],
               ),
