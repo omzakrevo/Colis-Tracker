@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -21,6 +22,21 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   bool _loading = false, _hide = true;
   String? _error;
   int _shake = 0;
+
+  /// Vrai uniquement sur le site de démonstration (jamais sur le domaine d'un vrai client).
+  bool get _siteDemo {
+    if (!kIsWeb) return false;
+    final h = Uri.base.host;
+    return h == 'tchi.omzakrevo.tech' ||
+        h.contains('localhost') ||
+        h.startsWith('127.');
+  }
+
+  void _remplirDemo() {
+    _user.text = AppConfig.demoIdentifiant;
+    _pass.text = AppConfig.demoMotDePasse;
+    _submit();
+  }
 
   Future<void> _submit() async {
     if (!_form.currentState!.validate()) return;
@@ -227,12 +243,83 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   ),
                 ),
               ).animate().fadeIn(delay: 520.ms).slideY(begin: .3, end: 0),
+              if (_siteDemo) ...[
+                const SizedBox(height: 22),
+                _carteDemo().animate().fadeIn(delay: 600.ms),
+              ],
             ],
           ),
         ),
       ),
     );
     return form;
+  }
+
+  /// Carte affichée sur le site de démonstration : identifiants prêts à l'emploi
+  /// pour que n'importe qui puisse essayer l'application tout de suite.
+  Widget _carteDemo() {
+    Widget ligne(String etiquette, String valeur) => Padding(
+      padding: const EdgeInsets.only(top: 4),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 92,
+            child: Text(
+              etiquette,
+              style: const TextStyle(color: Brand.muted, fontSize: 13),
+            ),
+          ),
+          Expanded(
+            child: SelectableText(
+              valeur,
+              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Brand.orangeSoft,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Brand.orange.withValues(alpha: .35)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.science_rounded, color: Brand.orange, size: 20),
+              const SizedBox(width: 8),
+              const Text(
+                'Accès de démonstration',
+                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          const Text(
+            'Compagnie fictive, données d\'exemple. Essayez librement.',
+            style: TextStyle(color: Brand.muted, fontSize: 12.5, height: 1.3),
+          ),
+          const SizedBox(height: 10),
+          ligne('Identifiant', AppConfig.demoIdentifiant),
+          ligne('Mot de passe', AppConfig.demoMotDePasse),
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              onPressed: _loading ? null : _remplirDemo,
+              style: FilledButton.styleFrom(backgroundColor: Brand.orange),
+              icon: const Icon(Icons.login_rounded, size: 18),
+              label: const Text('Remplir et se connecter'),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
 
