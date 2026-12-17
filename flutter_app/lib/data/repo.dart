@@ -1481,12 +1481,13 @@ class Repo {
   static Future<int> validerEmbarquementDepart(
     int? gare,
     DateTime jour,
-    String heure,
-  ) async {
+    String heure, {
+    int? terminus,
+  }) async {
     Reseau.exiger();
     final n = await _db.rpc(
       'valider_embarquement_depart',
-      params: {'p_gare': gare, 'p_jour': _iso(jour), 'p_heure': heure},
+      params: {'p_gare': gare, 'p_jour': _iso(jour), 'p_heure': heure, 'p_terminus': terminus},
     );
     return (n as num?)?.toInt() ?? 0;
   }
@@ -1497,8 +1498,9 @@ class Repo {
     DateTime jour,
     String heure,
     String convoyeur,
-    String chauffeur,
-  ) async {
+    String chauffeur, {
+    int? terminus,
+  }) async {
     Reseau.exiger();
     return Map<String, dynamic>.from(
       await _db.rpc(
@@ -1509,6 +1511,7 @@ class Repo {
               'p_heure': heure,
               'p_convoyeur': convoyeur,
               'p_chauffeur': chauffeur,
+              'p_terminus': terminus,
             },
           )
           as Map,
@@ -1555,13 +1558,14 @@ class Repo {
   static Future<Map<String, dynamic>> bordereau(
     int? gare,
     DateTime jour,
-    String heure,
-  ) => _lire<Map<String, dynamic>>(
-    'bordereau_${gare ?? 'moi'}_${_iso(jour)}_$heure',
+    String heure, {
+    int? terminus,
+  }) => _lire<Map<String, dynamic>>(
+    'bordereau_${gare ?? 'moi'}_${_iso(jour)}_${heure}_${terminus ?? 'tout'}',
     () async => Map<String, dynamic>.from(
       await _db.rpc(
             'bordereau',
-            params: {'p_gare': gare, 'p_jour': _iso(jour), 'p_heure': heure},
+            params: {'p_gare': gare, 'p_jour': _iso(jour), 'p_heure': heure, 'p_terminus': terminus},
           )
           as Map,
     ),

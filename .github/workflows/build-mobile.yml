@@ -114,11 +114,16 @@ jobs:
           APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
           "$APKSIGNER" verify --print-certs "build/app/outputs/flutter-apk/tchi-${{ steps.ver.outputs.build }}.apk" \
             | grep -i "SHA-256" | head -1 | sed 's/^/- Empreinte de signature : /' >> "$GITHUB_STEP_SUMMARY" || true
+      # Copie de commodité (téléchargeable depuis Actions). La VRAIE publication se fait sur
+      # Supabase Storage ci-dessous : cette étape ne doit jamais bloquer la publication, et sa
+      # rétention est courte pour ne pas remplir le quota d'artefacts du compte (les APK sont lourds).
       - uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: tchi-android-build-${{ steps.ver.outputs.build }}
           path: flutter_app/build/app/outputs/flutter-apk/tchi-${{ steps.ver.outputs.build }}*.apk
           if-no-files-found: error
+          retention-days: 2
       - name: Publier sur mon serveur (mise à jour intégrée)
         if: ${{ inputs.publier || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
         env:

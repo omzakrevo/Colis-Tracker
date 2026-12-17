@@ -437,6 +437,9 @@ class ResumeDepart {
 }
 
 /// Rapport d'un départ (ticket thermique) remis au convoyeur : nombres et sommes seulement.
+/// « Gare Niankorodougou » → « Niankorodougou » (pour les tickets thermiques).
+String _gareCourt(String nom) => nom.replaceFirst(RegExp(r'^\s*gare\s+', caseSensitive: false), '').trim();
+
 List<int> rapportDepartTexte(
   Generator g,
   int cols,
@@ -451,7 +454,11 @@ List<int> rapportDepartTexte(
   d.champ('DATE', dateFr(DateTime.parse('${b['jour']}')));
   d.centre('DEPART');
   d.centre('${b['heure']}', taille: PosTextSize.size2);
-  if ('${b['destinations'] ?? ''}'.isNotEmpty) d.champ('VERS', '${b['destinations']}');
+  if ('${b['terminus'] ?? ''}'.isNotEmpty) {
+    d.centre('VERS ${_gareCourt('${b['terminus']}')}'.toUpperCase(), taille: PosTextSize.size2);
+  } else if ('${b['destinations'] ?? ''}'.isNotEmpty) {
+    d.champ('VERS', '${b['destinations']}');
+  }
   d.champ('CONVOYEUR', '${b['convoyeur'] ?? ''}'.isEmpty ? '-' : '${b['convoyeur']}');
   d.champ('CHAUFFEUR', '${b['chauffeur'] ?? ''}'.isEmpty ? '-' : '${b['chauffeur']}');
   d.trait();

@@ -11,7 +11,7 @@ on:
     paths: ["flutter_app/**", ".github/workflows/build-web.yml"]
 
 permissions:
-  contents: read
+  contents: write
   pages: write
   id-token: write
 
@@ -35,11 +35,26 @@ jobs:
       - run: flutter pub get
       - name: Construire le web
         run: flutter build web --release --base-href "/${{ github.event.repository.name }}/" --no-web-resources-cdn
+      # Publication principale (tchi.omzakrevo.tech) : branche web-dist, insensible au quota
+      # d'artefacts GitHub. Le serveur la récupère via tchi-web-sync.sh.
+      - name: Publier sur web-dist
+        run: |
+          cd build/web
+          git init -q
+          git config user.email actions@github.com
+          git config user.name "GitHub Actions"
+          git add -A
+          git commit -q -m "web ${GITHUB_SHA::7}"
+          git push -q --force "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" HEAD:web-dist
+      # Copie de commodité + GitHub Pages (best-effort : ne bloquent pas si le quota est plein).
       - uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: vip-colis-web
           path: flutter_app/build/web
+          retention-days: 2
       - uses: actions/upload-pages-artifact@v3
+        continue-on-error: true
         with:
           path: flutter_app/build/web
 

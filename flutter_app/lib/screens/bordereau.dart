@@ -35,9 +35,28 @@ class _BordereauState extends ConsumerState<BordereauScreen> {
   late DateTime _jour = widget.jour ?? DateTime.now();
   int? _gare; // administrateur : gare choisie ; les autres : leur gare (null)
   late String? _heure = widget.heure;
+  int? _terminus; // destination finale choisie (id de gare) ; null = tout le départ
   String? _agent; // chef de gare : filtre « par agent » (vendeur_id) ; null = tous
   Future<List<Map<String, dynamic>>>? _departs;
   Future<Map<String, dynamic>>? _bord;
+
+  /// Déplie un départ (une heure) en une entrée par destination finale.
+  List<({String heure, int? termId, String? termNom, int pass})> _entrees(Map<String, dynamic> d) {
+    final h = d['heure'] as String;
+    final termini = _liste(d['termini']);
+    if (termini.isEmpty) {
+      return [(heure: h, termId: null, termNom: null, pass: (d['passagers'] as num?)?.toInt() ?? 0)];
+    }
+    return [
+      for (final t in termini)
+        (
+          heure: h,
+          termId: (t['terminus_id'] as num?)?.toInt(),
+          termNom: t['terminus'] as String?,
+          pass: (t['passagers'] as num?)?.toInt() ?? 0,
+        ),
+    ];
+  }
 
   @override
   void initState() {
@@ -69,14 +88,20 @@ class _BordereauState extends ConsumerState<BordereauScreen> {
       final heures = [for (final d in l) d['heure'] as String];
       final garde = _heure != null && heures.contains(_heure) ? _heure! : null;
       final prochain = heures.where((h) => h.compareTo(m) >= 0 && h != 'Sans heure').firstOrNull;
-      _choisir(garde ?? prochain ?? heures.last);
+      final h = garde ?? prochain ?? heures.last;
+      final d = l.firstWhere((e) => e['heure'] == h, orElse: () => l.first);
+      final entrees = _entrees(d);
+      // Si l'heure gardée a une destination déjà choisie, on la reprend ; sinon la première.
+      final e = entrees.firstWhere((x) => x.termId == _terminus, orElse: () => entrees.first);
+      _choisir(e.heure, e.termId);
     }).catchError((_) {});
   }
 
-  void _choisir(String h) => setState(() {
+  void _choisir(String h, int? termId) => setState(() {
     _heure = h;
+    _terminus = termId;
     _agent = null;
-    _bord = Repo.bordereau(_gare, _jour, h);
+    _bord = Repo.bordereau(_gare, _jour, h, terminus: termId);
   });
 
   /// Sous-bordereau d'un seul agent : ne garde que ses billets et ses colis.
@@ -111,7 +136,7 @@ class _BordereauState extends ConsumerState<BordereauScreen> {
     final gares = ref.watch(garesProvider).value ?? const <Gare>[];
     return RefreshIndicator(
       onRefresh: () async {
-        if (_heure != null) _choisir(_heure!);
+        if (_heure != null) _choisir(_heure!, _terminus);
         await _bord;
       },
       child: ListView(
@@ -123,7 +148,7 @@ class _BordereauState extends ConsumerState<BordereauScreen> {
             actions: [
               IconButton(
                 tooltip: 'Actualiser',
-                onPressed: _heure == null ? _chargerDeparts : () => _choisir(_heure!),
+                onPressed: _heure == null ? _chargerDeparts : () => _choisir(_heure!, _terminus),
                 icon: const Icon(Icons.refresh_rounded),
               ),
             ],
@@ -176,15 +201,18 @@ class _BordereauState extends ConsumerState<BordereauScreen> {
                 runSpacing: 8,
                 children: [
                   for (final d in l)
-                    ChoiceChip(
-                      selected: d['heure'] == _heure,
-                      onSelected: (_) => _choisir(d['heure'] as String),
-                      selectedColor: Brand.orange.withValues(alpha: .18),
-                      label: Text(
-                        '${d['heure']} · ${(d['passagers'] as num).toInt()} pass.',
-                        style: const TextStyle(fontWeight: FontWeight.w700),
+                    for (final e in _entrees(d))
+                      ChoiceChip(
+                        selected: e.heure == _heure && e.termId == _terminus,
+                        onSelected: (_) => _choisir(e.heure, e.termId),
+                        selectedColor: Brand.orange.withValues(alpha: .18),
+                        label: Text(
+                          e.termNom == null
+                              ? '${e.heure} · ${e.pass} pass.'
+                              : '${e.heure} → ${gareCourt(e.termNom!)} · ${e.pass} pass.',
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
                       ),
-                    ),
                 ],
               );
             },
@@ -243,7 +271,7 @@ class _BordereauState extends ConsumerState<BordereauScreen> {
                     _Contenu(
                       b: b,
                       onImprime: () {
-                        if (_heure != null) _choisir(_heure!);
+                        if (_heure != null) _choisir(_heure!, _terminus);
                       },
                     ),
                   ],
@@ -269,6 +297,9 @@ class _Erreur extends StatelessWidget {
 List<Map<String, dynamic>> _liste(Object? o) => [
   for (final e in (o as List? ?? const [])) Map<String, dynamic>.from(e as Map),
 ];
+
+/// Nom de gare raccourci pour l'affichage : « Gare Niankorodougou » → « Niankorodougou ».
+String gareCourt(String nom) => nom.replaceFirst(RegExp(r'^\s*gare\s+', caseSensitive: false), '').trim();
 
 class _Contenu extends ConsumerWidget {
   const _Contenu({required this.b, required this.onImprime});
@@ -317,7 +348,9 @@ class _Contenu extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          '${b['gare']} · ${b['heure']}${(b['destinations'] as String? ?? '').isEmpty ? '' : ' → ${b['destinations']}'}',
+          (b['terminus'] as String? ?? '').isNotEmpty
+              ? '${b['gare']} · ${b['heure']} → ${gareCourt(b['terminus'] as String)}'
+              : '${b['gare']} · ${b['heure']}${(b['destinations'] as String? ?? '').isEmpty ? '' : ' → ${b['destinations']}'}',
           style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
         ),
         if ((b['convoyeur'] as String? ?? '').isNotEmpty)
@@ -575,6 +608,7 @@ Future<void> _validerTousMontes(
       (b['gare_id'] as num?)?.toInt(),
       DateTime.parse('${b['jour']}'),
       '${b['heure']}',
+      terminus: (b['terminus_id'] as num?)?.toInt(),
     );
     if (context.mounted) {
       toast(context, n > 0 ? '$n passager${n > 1 ? 's' : ''} validé${n > 1 ? 's' : ''}.' : 'Tous étaient déjà montés.');
@@ -635,6 +669,7 @@ Future<void> _imprimerRapport(
       '${b['heure']}',
       nom,
       chauffeur,
+      terminus: (b['terminus_id'] as num?)?.toInt(),
     );
     final co = await ref.read(settingsProvider.future);
     final le = DateTime.now();
@@ -683,6 +718,7 @@ Future<Uint8List> rapportDepartPdf(Map<String, dynamic> b, String par, DateTime 
           l('Gare', '${b['gare'] ?? ''}'),
           l('Date', dateFr(DateTime.parse('${b['jour']}'))),
           l('Départ', '${b['heure']}', t: 13),
+          if ((b['terminus'] as String? ?? '').isNotEmpty) l('Destination', gareCourt('${b['terminus']}'), t: 13),
           l('Convoyeur', '${b['convoyeur'] ?? ''}'.isEmpty ? '-' : '${b['convoyeur']}'),
           l('Chauffeur', '${b['chauffeur'] ?? ''}'.isEmpty ? '-' : '${b['chauffeur']}'),
           pw.Divider(),
@@ -740,7 +776,9 @@ Future<Uint8List> bordereauPdf(Map<String, dynamic> b) async {
       build: (c) => [
         pw.Text('BORDEREAU DE DEPART', style: pw.TextStyle(fontSize: 18, fontWeight: pw.FontWeight.bold)),
         pw.SizedBox(height: 4),
-        pw.Text(pdfTexte('${b['gare']} - ${b['jour']} - ${b['heure']}${(b['destinations'] as String? ?? '').isEmpty ? '' : ' - vers ${b['destinations']}'}')),
+        pw.Text(pdfTexte((b['terminus'] as String? ?? '').isNotEmpty
+            ? '${b['gare']} - ${b['jour']} - ${b['heure']} - vers ${gareCourt(b['terminus'] as String)}'
+            : '${b['gare']} - ${b['jour']} - ${b['heure']}${(b['destinations'] as String? ?? '').isEmpty ? '' : ' - vers ${b['destinations']}'}')),
         if ((b['convoyeur'] as String? ?? '').isNotEmpty)
           pw.Text(
             pdfTexte('Convoyeur : ${b['convoyeur']}${(b['chauffeur'] as String? ?? '').isEmpty ? '' : '   Chauffeur : ${b['chauffeur']}'}'),
