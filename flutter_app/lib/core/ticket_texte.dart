@@ -162,21 +162,14 @@ class _Doc {
     nomGrand(co.nom);
     centre(activite);
     if (co.slogan.isNotEmpty) centre(co.slogan, gras: false);
-    // Numéros de l'entreprise : 2 par ligne, double taille, en POLICE B (zéro non barré, bien lisible).
+    // Numéros de l'entreprise : 2 par ligne, POLICE B (zéro non barré), taille normale et
+    // proportionnée (ni étirée en hauteur ni coupée) — 2 numéros tiennent sans césure.
     final nums = numerosTelephone(sansAccents(co.telephone));
     if (nums.length == 1) {
-      centre(
-        'Tel : ${nums.first}',
-        taille: PosTextSize.size2,
-        police: PosFontType.fontB,
-      );
+      centre('Tel : ${nums.first}', police: PosFontType.fontB);
     } else {
       for (var i = 0; i < nums.length; i += 2) {
-        centre(
-          nums.skip(i).take(2).join(' / '),
-          taille: PosTextSize.size2,
-          police: PosFontType.fontB,
-        );
+        centre(nums.skip(i).take(2).join('  /  '), police: PosFontType.fontB);
       }
     }
     trait();
