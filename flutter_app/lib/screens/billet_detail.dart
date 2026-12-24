@@ -93,6 +93,78 @@ class BilletDetailScreen extends ConsumerWidget {
     }
   }
 
+  /// Modifier la date de voyage et/ou l'heure de départ (administrateur ou chef de gare).
+  Future<void> _modifierHoraire(
+    BuildContext context,
+    WidgetRef ref,
+    Ticket t,
+  ) async {
+    var date = t.dateVoyage;
+    final heure = TextEditingController(text: t.heureDepart ?? '');
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => AlertDialog(
+          title: const Text('Modifier date / heure'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Billet ${t.numero}'),
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                onPressed: () async {
+                  final d = await showDatePicker(
+                    context: ctx,
+                    initialDate: date,
+                    firstDate: DateTime(2020),
+                    lastDate: DateTime(2100),
+                  );
+                  if (d != null) setLocal(() => date = d);
+                },
+                icon: const Icon(Icons.event_rounded),
+                label: Text('Date : ${dateFr(date)}'),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: heure,
+                textCapitalization: TextCapitalization.characters,
+                decoration: const InputDecoration(
+                  labelText: 'Heure de départ',
+                  hintText: 'ex. 07H00',
+                  prefixIcon: Icon(Icons.schedule_rounded),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Annuler'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Enregistrer'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (ok != true) return;
+    try {
+      await Repo.modifierTicketHoraire(
+        t.id,
+        date: date,
+        heure: heure.text.trim(),
+      );
+      ref.read(tickProvider.notifier).bump();
+      ref.invalidate(ticketProvider(id));
+      if (context.mounted) toast(context, 'Date / heure mises à jour.');
+    } catch (e) {
+      if (context.mounted) toast(context, errMsg(e), error: true);
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final value = ref.watch(ticketProvider(id));
@@ -109,6 +181,10 @@ class BilletDetailScreen extends ConsumerWidget {
             !t.enAttente &&
             me != null &&
             (me.isAdmin || (me.vendDepuisSaGare && me.gareId == t.gareDepartId));
+        final peutModifier =
+            !t.annule &&
+            me != null &&
+            (me.isAdmin || (me.isChefGare && me.gareId == t.gareDepartId));
         return SingleChildScrollView(
           padding: const EdgeInsets.only(bottom: 40),
           child: Column(
@@ -185,6 +261,12 @@ class BilletDetailScreen extends ConsumerWidget {
                       ),
                       icon: const Icon(Icons.luggage_rounded),
                       label: const Text('Bagages'),
+                    ),
+                  if (peutModifier)
+                    OutlinedButton.icon(
+                      onPressed: () => _modifierHoraire(context, ref, t),
+                      icon: const Icon(Icons.edit_calendar_rounded),
+                      label: const Text('Date / heure'),
                     ),
                   if (peutAnnuler)
                     OutlinedButton.icon(

@@ -69,9 +69,12 @@ class _Doc {
     PosAlign align = PosAlign.left,
     PosTextSize taille = PosTextSize.size1,
     PosTextSize? hauteur,
+    PosFontType police = PosFontType.fontA,
   }) {
     // En double (triple…) largeur, une ligne contient deux (trois…) fois moins de caractères.
-    final largeur = cols ~/ taille.value;
+    // La police B est plus étroite : ~1,5x plus de caractères par ligne.
+    final base = police == PosFontType.fontB ? (cols * 3) ~/ 2 : cols;
+    final largeur = base ~/ taille.value;
     for (final l in _lignes(sansAccents(s), largeur)) {
       octets.addAll(
         g.text(
@@ -81,6 +84,7 @@ class _Doc {
             align: align,
             width: taille,
             height: hauteur ?? taille,
+            fontType: police,
           ),
         ),
       );
@@ -91,7 +95,14 @@ class _Doc {
     String s, {
     bool gras = true,
     PosTextSize taille = PosTextSize.size1,
-  }) => ligne(s, gras: gras, align: PosAlign.center, taille: taille);
+    PosFontType police = PosFontType.fontA,
+  }) => ligne(
+    s,
+    gras: gras,
+    align: PosAlign.center,
+    taille: taille,
+    police: police,
+  );
 
   void trait() => octets.addAll(g.hr(ch: '-'));
 
@@ -151,13 +162,21 @@ class _Doc {
     nomGrand(co.nom);
     centre(activite);
     if (co.slogan.isNotEmpty) centre(co.slogan, gras: false);
-    // Numéros de l'entreprise : 2 par ligne, taille normale (ni étirés ni trop hauts, bien lisibles).
+    // Numéros de l'entreprise : 2 par ligne, double taille, en POLICE B (zéro non barré, bien lisible).
     final nums = numerosTelephone(sansAccents(co.telephone));
     if (nums.length == 1) {
-      centre('Tel : ${nums.first}', taille: PosTextSize.size2);
+      centre(
+        'Tel : ${nums.first}',
+        taille: PosTextSize.size2,
+        police: PosFontType.fontB,
+      );
     } else {
       for (var i = 0; i < nums.length; i += 2) {
-        centre(nums.skip(i).take(2).join('  /  '));
+        centre(
+          nums.skip(i).take(2).join(' / '),
+          taille: PosTextSize.size2,
+          police: PosFontType.fontB,
+        );
       }
     }
     trait();

@@ -763,6 +763,25 @@ class Repo {
   static Future<void> annulerTicket(int id) =>
       _db.rpc('annuler_ticket', params: {'p_id': id});
 
+  /// Modifie la date de voyage et/ou l'heure de départ d'un billet (administrateur,
+  /// ou chef de gare pour les billets de sa gare).
+  static Future<void> modifierTicketHoraire(
+    int id, {
+    required DateTime date,
+    required String heure,
+  }) {
+    Reseau.exiger();
+    return _db.rpc(
+      'modifier_ticket_horaire',
+      params: {
+        'p_id': id,
+        'p_date':
+            '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}',
+        'p_heure': heure,
+      },
+    );
+  }
+
   /// Suppression définitive d'un billet (administrateur) : retiré du système, gardé dans le journal.
   static Future<void> supprimerTicket(int id, String motif) {
     Reseau.exiger();

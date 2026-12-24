@@ -378,26 +378,32 @@ class Imprimante {
     final image = logoVersImage(logo, points, c.seuil);
     final entete = <int>[...gen.reset(), ...c.commandesNoirceur];
     // Logo découpé en blocs de 96 lignes ; CHAQUE bloc est une commande raster envoyée d'un
-    // seul tenant. Une commande image coupée en morceaux espacés est abandonnée par ces
-    // imprimantes (symptôme : logo « coupé en deux »).
-    final blocsLogo = <List<int>>[];
+    // seul tenant, PUIS on laisse à l'imprimante le temps de l'imprimer (comme pour un ticket
+    // image complet). Sans cette pause proportionnelle, la tête saute des lignes : logo coupé
+    // ou rempli de bandes blanches.
+    final blocsLogo = <({List<int> octets, int lignes})>[];
     if (image != null) {
       for (var y = 0; y < image.height; y += 96) {
         final h = (y + 96 > image.height) ? image.height - y : 96;
-        blocsLogo.add(
-          gen.imageRaster(
+        blocsLogo.add((
+          octets: gen.imageRaster(
             img.copyCrop(image, x: 0, y: y, width: image.width, height: h),
             align: PosAlign.center,
           ),
-        );
+          lignes: h,
+        ));
       }
     }
     final corps = texte(gen, c.largeurMm >= 80 ? 48 : 32);
+    // Temps pour imprimer n lignes d'image (au moins 60 ms par bloc).
+    Duration pauseLignes(int n) =>
+        Duration(milliseconds: (n * c.msParLigne).round().clamp(60, 4000));
 
     if (ecrire != null) {
       await ecrire(entete);
       for (final b in blocsLogo) {
-        await ecrire(b);
+        await ecrire(b.octets);
+        await Future<void>.delayed(pauseLignes(b.lignes));
       }
       await ecrire(corps);
       return;
@@ -409,18 +415,19 @@ class Imprimante {
         _macConnectee = null;
         throw 'L\'envoi à l\'imprimante a échoué. Réessayez.';
       }
-      await Future<void>.delayed(const Duration(milliseconds: 20));
     }
-    // En-tête puis logo : chaque commande d'un seul coup (surtout pas découpée, sinon l'image est coupée).
+    // En-tête puis logo : chaque bloc d'un seul coup, suivi d'une pause le temps de l'impression.
     await envoyer(entete);
     for (final b in blocsLogo) {
-      await envoyer(b);
+      await envoyer(b.octets);
+      await Future<void>.delayed(pauseLignes(b.lignes));
     }
     // Texte : petits envois de 512 octets (commandes texte, insensibles à la découpe).
     const bloc = 512;
     for (var i = 0; i < corps.length; i += bloc) {
       final fin = (i + bloc > corps.length) ? corps.length : i + bloc;
       await envoyer(corps.sublist(i, fin));
+      await Future<void>.delayed(const Duration(milliseconds: 20));
     }
   }
 
