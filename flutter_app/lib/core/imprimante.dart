@@ -376,28 +376,51 @@ class Imprimante {
     );
     final points = c.largeurMm >= 80 ? 576 : 384;
     final image = logoVersImage(logo, points, c.seuil);
-    final octets = <int>[
-      ...gen.reset(),
-      ...c.commandesNoirceur,
-      // Logo en tête du ticket (petite image : quelques Ko seulement, contrairement à un ticket entier).
-      if (image != null) ...gen.imageRaster(image, align: PosAlign.center),
-      ...texte(gen, c.largeurMm >= 80 ? 48 : 32),
-    ];
+    final entete = <int>[...gen.reset(), ...c.commandesNoirceur];
+    // Logo découpé en blocs de 96 lignes ; CHAQUE bloc est une commande raster envoyée d'un
+    // seul tenant. Une commande image coupée en morceaux espacés est abandonnée par ces
+    // imprimantes (symptôme : logo « coupé en deux »).
+    final blocsLogo = <List<int>>[];
+    if (image != null) {
+      for (var y = 0; y < image.height; y += 96) {
+        final h = (y + 96 > image.height) ? image.height - y : 96;
+        blocsLogo.add(
+          gen.imageRaster(
+            img.copyCrop(image, x: 0, y: y, width: image.width, height: h),
+            align: PosAlign.center,
+          ),
+        );
+      }
+    }
+    final corps = texte(gen, c.largeurMm >= 80 ? 48 : 32);
+
     if (ecrire != null) {
-      await ecrire(octets);
+      await ecrire(entete);
+      for (final b in blocsLogo) {
+        await ecrire(b);
+      }
+      await ecrire(corps);
       return;
     }
     await _connecter(c);
-    // Petits envois ; ces imprimantes avalent sans souci quelques centaines d'octets.
-    const bloc = 512;
-    for (var i = 0; i < octets.length; i += bloc) {
-      final fin = (i + bloc > octets.length) ? octets.length : i + bloc;
-      final ok = await PrintBluetoothThermal.writeBytes(octets.sublist(i, fin));
+    Future<void> envoyer(List<int> o) async {
+      final ok = await PrintBluetoothThermal.writeBytes(o);
       if (!ok) {
         _macConnectee = null;
         throw 'L\'envoi à l\'imprimante a échoué. Réessayez.';
       }
       await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+    // En-tête puis logo : chaque commande d'un seul coup (surtout pas découpée, sinon l'image est coupée).
+    await envoyer(entete);
+    for (final b in blocsLogo) {
+      await envoyer(b);
+    }
+    // Texte : petits envois de 512 octets (commandes texte, insensibles à la découpe).
+    const bloc = 512;
+    for (var i = 0; i < corps.length; i += bloc) {
+      final fin = (i + bloc > corps.length) ? corps.length : i + bloc;
+      await envoyer(corps.sublist(i, fin));
     }
   }
 

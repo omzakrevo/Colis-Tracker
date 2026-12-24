@@ -151,13 +151,14 @@ class _Doc {
     nomGrand(co.nom);
     centre(activite);
     if (co.slogan.isNotEmpty) centre(co.slogan, gras: false);
-    // Numéros de l'entreprise (jusqu'à 4 ou plus) : largeur normale, double hauteur, plusieurs par ligne.
-    final tels = lignesTelephone(sansAccents(co.telephone), cols);
+    // Numéros de l'entreprise : double taille (largeur ET hauteur) pour une bonne lisibilité,
+    // regroupés pour tenir sur la largeur doublée (cols/2 caractères par ligne).
+    final tels = lignesTelephone(sansAccents(co.telephone), cols ~/ 2);
     if (tels.length == 1 && ('Tel : ${tels.first}').length <= cols ~/ 2) {
       centre('Tel : ${tels.first}', taille: PosTextSize.size2);
     } else {
       for (final l in tels) {
-        ligne(l, align: PosAlign.center, hauteur: PosTextSize.size2);
+        centre(l, taille: PosTextSize.size2);
       }
     }
     trait();
