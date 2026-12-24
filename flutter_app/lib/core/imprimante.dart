@@ -209,10 +209,10 @@ img.Image? logoVersImage(String? dataUrl, int points, int seuil) {
   try {
     final source = img.decodeImage(base64Decode(dataUrl.split(',').last));
     if (source == null) return null;
-    // Largeur : 90 % du papier ; hauteur : au plus 60 % de la largeur du papier (un logo rond occupe ~60 %).
+    // Largeur : 90 % du papier ; hauteur : au plus 75 % de la largeur du papier (plus de détail pour un logo rond).
     var largeur = (points * .9).round();
-    if (largeur / source.width * source.height > points * .6) {
-      largeur = (points * .6 / source.height * source.width).round();
+    if (largeur / source.width * source.height > points * .75) {
+      largeur = (points * .75 / source.height * source.width).round();
     }
     // La bibliothèque ESC/POS échoue (« Cannot add to a fixed-length list ») si la largeur n'est pas un multiple de 8.
     largeur = (largeur ~/ 8) * 8;
