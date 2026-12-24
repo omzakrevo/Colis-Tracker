@@ -377,34 +377,17 @@ class Imprimante {
     final points = c.largeurMm >= 80 ? 576 : 384;
     final image = logoVersImage(logo, points, c.seuil);
     final entete = <int>[...gen.reset(), ...c.commandesNoirceur];
-    // Logo découpé en blocs de 96 lignes ; CHAQUE bloc est une commande raster envoyée d'un
-    // seul tenant, PUIS on laisse à l'imprimante le temps de l'imprimer (comme pour un ticket
-    // image complet). Sans cette pause proportionnelle, la tête saute des lignes : logo coupé
-    // ou rempli de bandes blanches.
-    final blocsLogo = <({List<int> octets, int lignes})>[];
-    if (image != null) {
-      for (var y = 0; y < image.height; y += 96) {
-        final h = (y + 96 > image.height) ? image.height - y : 96;
-        blocsLogo.add((
-          octets: gen.imageRaster(
-            img.copyCrop(image, x: 0, y: y, width: image.width, height: h),
-            align: PosAlign.center,
-          ),
-          lignes: h,
-        ));
-      }
-    }
+    // Logo en UNE seule commande raster, envoyée d'un seul tenant. Le découper (en octets ou en
+    // blocs de lignes) laisse des bandes blanches aux jointures ou coupe l'image : ces imprimantes
+    // n'aiment pas une image reçue en plusieurs morceaux.
+    final logoBytes = image == null
+        ? const <int>[]
+        : gen.imageRaster(image, align: PosAlign.center);
     final corps = texte(gen, c.largeurMm >= 80 ? 48 : 32);
-    // Temps pour imprimer n lignes d'image (au moins 60 ms par bloc).
-    Duration pauseLignes(int n) =>
-        Duration(milliseconds: (n * c.msParLigne).round().clamp(60, 4000));
 
     if (ecrire != null) {
       await ecrire(entete);
-      for (final b in blocsLogo) {
-        await ecrire(b.octets);
-        await Future<void>.delayed(pauseLignes(b.lignes));
-      }
+      if (logoBytes.isNotEmpty) await ecrire(logoBytes);
       await ecrire(corps);
       return;
     }
@@ -416,12 +399,8 @@ class Imprimante {
         throw 'L\'envoi à l\'imprimante a échoué. Réessayez.';
       }
     }
-    // En-tête puis logo : chaque bloc d'un seul coup, suivi d'une pause le temps de l'impression.
-    await envoyer(entete);
-    for (final b in blocsLogo) {
-      await envoyer(b.octets);
-      await Future<void>.delayed(pauseLignes(b.lignes));
-    }
+    // En-tête + logo : une seule commande d'un seul coup (surtout pas découpée).
+    await envoyer([...entete, ...logoBytes]);
     // Texte : petits envois de 512 octets (commandes texte, insensibles à la découpe).
     const bloc = 512;
     for (var i = 0; i < corps.length; i += bloc) {
